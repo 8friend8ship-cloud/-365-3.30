@@ -903,7 +903,7 @@ export default function App() {
 
                   <div className="space-y-3">
                     {engineBible.ref && (
-                      <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 italic text-sm text-gray-600">
+                      <div translate="no" className="bg-gray-50 p-4 rounded-xl border border-gray-100 italic text-sm text-gray-600">
                         <span className="font-bold block mb-1">{engineBible.ref}</span>
                         {engineBible.text}
                       </div>
