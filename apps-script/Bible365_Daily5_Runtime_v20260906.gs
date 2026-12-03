@@ -167,7 +167,7 @@ function runBible365Daily5PipelineTick() {
     var check=inspectBible365Daily5Runtime();
     if (!check.dataOk) throw new Error('B365D5_READBACK_FAIL:'+JSON.stringify(check));
     rsh.appendRow([new Date(),runId,'E2E_DAILY5','PASS','Queens→Seed→T1→T2→Front runtime 5개 readback PASS',5,5,B365D5_VERSION,'RUNTIME_EXECUTED','repeat tick once; verify idempotency and trigger=1']);
-    check.runId=runId; check.ok=check.dataOk;
+    check.runId=runId; check.ok=check.dataOk && check.triggerCount===1;
     return check;
   } catch(e) {
     try {rsh.appendRow([new Date(),runId,'E2E_DAILY5','FAIL',String(e&&e.stack||e),5,0,B365D5_VERSION,'RUNTIME_ERROR','fix cause and rerun']);} catch(ignore) {}
@@ -217,13 +217,42 @@ function inspectBible365Daily5Runtime() {
   var t1=b365d5TodayRows_('성경365_일일5_T1_Template',today), t2=b365d5TodayRows_('성경365_일일5_T2_Delivery',today);
   var f=b365d5TodayRows_('성경365_일일5_Front_Bridge',today);
   var ready=f.filter(function(x){return String(x.READY_YN).toUpperCase()==='Y' && String(x.RUNTIME_STATE)==='LIVE_READY';}).length;
+  var errors=[], stages=[
+    ['Queens',q,'QUEENS_ID',['PASSAGE_ID','BIBLE_REF','BIBLE_TEXT','SOURCE_LINEAGE','RIGHTS']],
+    ['Seed',s,'SEED_ID',['QUEENS_ID','PASSAGE_ID','BIBLE_REF','PERSONA_ID','STORY_SEED']],
+    ['T1',t1,'T1_ID',['SEED_ID','PASSAGE_ID','BIBLE_REF','BIBLE_TEXT','PERSONA_ID','STORYBOARD','HOOK','EMPATHY','PRINCIPLE','ACTION_24H','QUESTION']],
+    ['T2',t2,'T2_ID',['T1_ID','SEED_ID','BIBLE_REF','PERSONA_ID','FRONT_LONG']],
+    ['Front',f,'PACKAGE_ID',['T2_ID','BIBLE_REF','BIBLE_TEXT','TITLE','BODY','PERSONA_ID','SOURCE_LINEAGE']]
+  ];
+  var clean=function(v){return String(v==null?'':v).trim();};
+  var byStage={};
+  stages.forEach(function(stage){
+    var name=stage[0], rows=stage[1], idKey=stage[2], required=stage[3], slots={}, ids={};
+    byStage[name]=slots;
+    if(rows.length!==5) errors.push(name+':COUNT');
+    rows.forEach(function(row){
+      var slot=Number(row.SLOT), id=clean(row[idKey]);
+      if(!Number.isInteger(slot)||slot<1||slot>5||slots[slot]) errors.push(name+':SLOT');
+      else slots[slot]=row;
+      if(!id||Object.prototype.hasOwnProperty.call(ids,id)) errors.push(name+':ID');
+      else ids[id]=true;
+      required.forEach(function(key){if(!clean(row[key])) errors.push(name+':MISSING_'+key);});
+    });
+  });
+  for(var slot=1;slot<=5;slot++){
+    var a=byStage.Queens[slot], b=byStage.Seed[slot], c=byStage.T1[slot], d=byStage.T2[slot], e=byStage.Front[slot];
+    if(!a||!b||!c||!d||!e) continue;
+    var links=[[a.QUEENS_ID,b.QUEENS_ID],[b.SEED_ID,c.SEED_ID],[b.SEED_ID,d.SEED_ID],[c.T1_ID,d.T1_ID],[d.T2_ID,e.T2_ID],[a.PASSAGE_ID,b.PASSAGE_ID],[a.PASSAGE_ID,c.PASSAGE_ID],[a.BIBLE_REF,b.BIBLE_REF],[a.BIBLE_REF,c.BIBLE_REF],[a.BIBLE_REF,d.BIBLE_REF],[a.BIBLE_REF,e.BIBLE_REF],[a.BIBLE_TEXT,c.BIBLE_TEXT],[a.BIBLE_TEXT,e.BIBLE_TEXT],[b.PERSONA_ID,c.PERSONA_ID],[b.PERSONA_ID,d.PERSONA_ID],[b.PERSONA_ID,e.PERSONA_ID],[d.FRONT_LONG,e.BODY]];
+    if(links.some(function(pair){return clean(pair[0])!==clean(pair[1]);})) errors.push('CHAIN:SLOT_'+slot);
+  }
+  if(ready!==5) errors.push('Front:READY');
   var slots={}; f.forEach(function(x){slots[String(x.SLOT)]=(slots[String(x.SLOT)]||0)+1;});
   var duplicateSlots=Object.keys(slots).filter(function(k){return slots[k]!==1;});
   var counts={Queens:q.length,Seed:s.length,T1:t1.length,T2:t2.length,Front:f.length,FrontReady:ready};
-  var dataOk=q.length===5 && s.length===5 && t1.length===5 && t2.length===5 && f.length===5 && ready===5 && duplicateSlots.length===0;
-  var triggerCount=b365d5TriggerCount_();
-  return {ok:dataOk && triggerCount===1,dataOk:dataOk,today:today,counts:counts,duplicateSlots:duplicateSlots,triggerCount:triggerCount,triggerEvidence:b365d5TriggerEvidence_(),version:B365D5_VERSION};
+  var dataOk=errors.length===0, evidence=b365d5TriggerEvidence_(), triggerCount=evidence.length;
+  return {ok:dataOk && triggerCount===1,dataOk:dataOk,today:today,counts:counts,duplicateSlots:duplicateSlots,validationErrors:errors,triggerCount:triggerCount,triggerEvidence:evidence,version:B365D5_VERSION};
 }
+
 function installOrReuseBible365Daily5Trigger() {
   var handler='runBible365Daily5PipelineTick';
   var arr=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction && t.getHandlerFunction()===handler;});
