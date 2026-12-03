@@ -232,7 +232,7 @@ export default function App() {
     }
 
     // ✅ 오늘 날짜 기반 캐시 키 생성
-    const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
+    const todayStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); // canonical KST
     const cacheKey = `bible_engine_cache_${todayStr}`;
 
     let hasCachedData = false;
@@ -248,9 +248,11 @@ export default function App() {
         try {
           const pack = JSON.parse(cached);
           console.log("🚀 Using cached engine data for today, but will revalidate in background.");
-          setEnginePack(pack);
-          setSelectedSlot(0);
-          hasCachedData = true;
+          if (pack.dayKey === todayStr && Array.isArray(pack.items) && pack.items.length === 5 && pack.items.every((item: { id?: string }) => typeof item.id === 'string' && item.id.trim()) && new Set(pack.items.map((item: { id?: string }) => item.id)).size === 5) {
+            setEnginePack(pack);
+            setSelectedSlot(0);
+            hasCachedData = true;
+          } else { localStorage.removeItem(cacheKey); }
           // 캐시를 사용하더라도 백그라운드에서 최신 데이터를 확인하기 위해 return 하지 않음
         } catch (e) {
           console.error("Failed to parse cached data", e);
@@ -400,7 +402,7 @@ export default function App() {
           const cachedPack = JSON.parse(cachedStr);
           
           // 단순 ID/updatedAt 비교가 아니라 전체 데이터 비교 (내용 변경 감지)
-          const isContentSame = JSON.stringify(cachedPack.items) === JSON.stringify(pack.items);
+          const isContentSame = cachedPack.dayKey === pack.dayKey && JSON.stringify(cachedPack.items) === JSON.stringify(pack.items);
           
           if (isContentSame) {
             console.log("✅ Server data is identical to cached data. No update needed.");
@@ -418,7 +420,7 @@ export default function App() {
       setSelectedSlot(randomIdx);
       
       // ✅ 성공적으로 데이터를 가져왔다면 오늘 날짜로 캐싱 (today 또는 latest인 경우)
-      if (requestType === 'today' || requestType === 'latest') {
+      if (requestType === 'today' && pack.dayKey === todayStr && pack.items?.length === 5 && pack.items.every(item => typeof item.id === 'string' && item.id.trim()) && new Set(pack.items.map(item => item.id)).size === 5) {
         try {
           localStorage.setItem(cacheKey, JSON.stringify(pack));
         } catch (storageError: any) {
@@ -665,56 +667,6 @@ export default function App() {
     window.speechSynthesis.speak(u);
   };
 
-  // ✅ 음성 생성 호출 (통합된 'merged' 타입 사용)
-  const generateVoice = async (text: string) => {
-    if (!text) return;
-    if (ENGINE_CONFIG_ERROR) {
-      showAlert(ENGINE_CONFIG_ERROR);
-      return;
-    }
-    setIsEngineLoading(true);
-    
-    const callbackName = `__be_voice_cb_${Date.now()}`;
-    const script = document.createElement('script');
-    
-    const cleanup = () => {
-      if (script.parentNode) script.parentNode.removeChild(script);
-      delete (window as any)[callbackName];
-    };
-
-    const jsonpPromise = new Promise((resolve, reject) => {
-      (window as any)[callbackName] = (data: any) => {
-        cleanup();
-        if (data && data.success) resolve(data);
-        else reject(new Error(data?.message || '음성 생성 실패'));
-      };
-      
-      // content_type 파라미터를 'merged'로 고정
-      const params = {
-        type: 'voice',
-        text: text,
-        content_type: 'merged', // ✅ 통합 타입
-        lang: appLang, // ✅ 언어 전달
-        id: engineData?.id || 'temp',
-        callback: callbackName
-      };
-      
-      script.src = buildEngineUrl(params);
-      script.onerror = () => { cleanup(); reject(new Error('네트워크 오류')); };
-      document.body.appendChild(script);
-      setTimeout(() => { cleanup(); reject(new Error('시간 초과')); }, 30000);
-    });
-
-    try {
-      await jsonpPromise;
-      showAlert(`${appLang} 음성이 생성되었습니다. 다시 엔진을 불러와주세요.`);
-      callBibleEngine('today', true); // 데이터 갱신
-    } catch (e: any) {
-      showAlert(e.message);
-    } finally {
-      setIsEngineLoading(false);
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col font-sans">
@@ -855,14 +807,14 @@ export default function App() {
 
           <DayContent data={currentVerseData} lang={appLang} />
 
-          <DailyHabitPanel data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} />
+          <DailyHabitPanel key={currentVerseData?.id || currentVerseData?.reference || 'today'} data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} />
 
           {/* ✅ 엔진 결과 섹션 */}
           {enginePack && enginePack.items && (
             <section className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4">
                 <div className="space-y-1">
-                  <div className="text-sm font-bold text-[#5D6D5F]">{t('todaySectionTitle')}</div>
+                  <div className="text-sm font-bold text-[#5D6D5F]">{enginePack.dayKey === new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) && enginePack.items.length === 5 && enginePack.items.every(item => typeof item.id === 'string' && item.id.trim()) && new Set(enginePack.items.map(item => item.id)).size === 5 ? t('todaySectionTitle') : '보관 말씀 · 오늘자 5건 공급 미확인'}</div>
                   <div className="text-xs text-gray-400">{enginePack.dayKey} 업데이트</div>
                 </div>
 
@@ -1002,13 +954,7 @@ export default function App() {
                             <Download className="w-3 h-3" />
                             다운로드
                           </button>
-                          <button 
-                            onClick={() => generateVoice(engineBody)}
-                            disabled={isEngineLoading}
-                            className="text-[10px] bg-gray-100 px-2 py-1 rounded hover:bg-gray-200 transition-colors"
-                          >
-                            {isEngineLoading ? t('generating') : t('voiceRegen')}
-                          </button>
+
                         </div>
                       </div>
                       <audio 
@@ -1040,7 +986,7 @@ export default function App() {
                           </p>
                         </div>
                       )}
-                      <p className="text-[10px] text-gray-400 text-right">{t('voiceRegenGuide')}</p>
+                      <p className="text-[10px] text-gray-400 text-right">저장된 음원만 재생합니다. 음원이 없으면 기기 음성 읽기를 이용하세요.</p>
                     </div>
                   )}
                 </div>
