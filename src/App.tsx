@@ -661,9 +661,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col font-sans">
-      <nav className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100">
+      <nav id="b365-settings-search" aria-label="기존 검색 및 언어 설정" className="scroll-mt-4 bg-white/80 backdrop-blur-md sticky top-0 z-40 border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16 items-center">
+          <div className="flex flex-wrap justify-between gap-2 min-h-16 py-2 items-center">
             <div className="flex items-center space-x-2 min-w-0 mr-4">
               <span className="text-2xl flex-shrink-0">🕯️</span>
               <span className="text-base md:text-xl font-bold serif tracking-tight text-[#5D6D5F] leading-tight truncate">
@@ -719,6 +719,7 @@ export default function App() {
                 <option value="ES">ES</option>
                 <option value="DE">DE</option>
                 <option value="HI">HI</option>
+                <option value="HE">HE</option>
               </select>
 
               {DEV_TOOLS_ENABLED && <>
@@ -798,9 +799,12 @@ export default function App() {
 
           <DayContent data={currentVerseData} lang={appLang} />
 
-          <DailyHabitPanel key={currentVerseData?.id || currentVerseData?.reference || 'today'} data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} />
+          <div id="b365-habit" className="scroll-mt-32"><DailyHabitPanel key={currentVerseData?.id || currentVerseData?.reference || 'today'} data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} /></div>
 
           {/* ✅ 엔진 결과 섹션 */}
+          <div id="b365-daily5" className="scroll-mt-32" tabIndex={-1}>
+            {!enginePack && <div role="status" className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700">{isEngineLoading ? '오늘의 성경365 확인 중입니다.' : '오늘의 성경365 공급을 아직 확인하지 못했습니다.'}<button type="button" onClick={() => callBibleEngine('today', true)} disabled={isEngineLoading} className="ml-2 min-h-12 underline">다시 확인</button></div>}
+          </div>
           {enginePack && enginePack.items && (
             <section className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4">
@@ -836,7 +840,7 @@ export default function App() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       {/* ✅ 언어 선택기 추가 */}
-                      <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-full p-1 mr-2">
+                      <div className="flex flex-wrap items-center gap-1 bg-gray-50 border border-gray-200 rounded-xl p-1 mr-2">
                         {(['KO', 'EN', 'JP', 'CN', 'ES', 'DE', 'HI', 'HE'] as EngineLangKey[]).map((lang) => {
                           const trans = engineData?.translations?.[lang];
                           const hasTrans = !!(trans?.merged || trans?.dry?.title || trans?.devotion?.title);
