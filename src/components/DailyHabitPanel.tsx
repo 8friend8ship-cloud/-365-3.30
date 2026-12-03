@@ -60,10 +60,11 @@ export default function DailyHabitPanel({ data, onOpenArchive }: Props) {
     <label className="mt-4 block text-sm font-medium text-gray-700" htmlFor="b365-reflection">오늘의 메모</label>
     <textarea
       id="b365-reflection"
+      translate="no"
+      className="notranslate mt-2 min-h-24 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-[#5D6D5F]"
       value={reflection}
       onChange={e => saveReflection(e.target.value)}
       placeholder="오늘 마음에 남은 한 문장이나 실천을 적어보세요."
-      className="mt-2 min-h-24 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-[#5D6D5F]"
     />
     <p className="mt-2 text-xs text-gray-400">메모 내용은 분석 서버로 전송하지 않습니다.</p>
   </section>;
