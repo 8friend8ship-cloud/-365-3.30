@@ -8,6 +8,52 @@ function currentLocale(){
   return LANG_TO_LOCALE[lang]||'ko-KR';
 }
 
+type ProverbsArticle = {id:string;title:string;reference:string;scripture:string;body:string;question:string;action:string};
+type ProverbsResult = {success:boolean;ready:boolean;dayKey:string;article:ProverbsArticle|null;reason?:string};
+
+function Proverbs365Corner() {
+  const [mode,setMode] = useState<'today'|'latest'>('today');
+  const [reload,setReload] = useState(0);
+  const [state,setState] = useState<{loading:boolean;data:ProverbsResult|null;error:boolean}>({loading:true,data:null,error:false});
+  useEffect(()=>{
+    const controller = new AbortController();
+    setState({loading:true,data:null,error:false});
+    fetch('/api/bible365/engine?type=proverbs_'+mode,{cache:'no-store',signal:controller.signal})
+      .then(async res=>{
+        if(!res.ok) throw new Error('Proverbs unavailable');
+        const data:ProverbsResult=await res.json();
+        if(data.success!==true || typeof data.dayKey!=='string') throw new Error('Proverbs invalid');
+        if(data.ready && (!data.article || ![data.article.id,data.article.title,data.article.reference,data.article.scripture,data.article.body,data.article.question,data.article.action].every(v=>typeof v==='string' && v.trim()))) throw new Error('Proverbs incomplete');
+        if(!controller.signal.aborted) setState({loading:false,data,error:false});
+      })
+      .catch(()=>{if(!controller.signal.aborted) setState({loading:false,data:null,error:true})});
+    return ()=>controller.abort();
+  },[mode,reload]);
+  const article=state.data?.ready ? state.data.article : null;
+  return <section id="proverbs365" lang="ko" aria-label="잠언365" className="mx-auto my-6 max-w-7xl scroll-mt-20 px-4">
+    <div className="rounded-2xl border border-[#dce5d9] bg-white p-5 text-gray-800 shadow-sm sm:p-8">
+      <p className="text-xs font-semibold tracking-widest text-[#536f56]">PROVERBS 365 · 생활 속 말씀</p>
+      <h2 className="serif mt-2 text-2xl font-bold text-[#344b3c]">잠언365 · 지혜의 등불</h2>
+      <p className="mt-2 text-sm leading-6 text-gray-600">일상의 이야기에서 말씀을 만나고, 관계와 선택을 돌아보는 성경365의 창작 묵상입니다. 현재 한국어 코너입니다.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" aria-pressed={mode==='today'} onClick={()=>setMode('today')} className="rounded-full border px-4 py-2 text-sm">오늘의 잠언</button>
+        <button type="button" aria-pressed={mode==='latest'} onClick={()=>setMode('latest')} className="rounded-full border px-4 py-2 text-sm">최근 발행글</button>
+        <button type="button" onClick={()=>setReload(n=>n+1)} className="rounded-full border px-4 py-2 text-sm">새로 확인</button>
+      </div>
+      <div aria-live="polite" className="mt-5">
+        {state.loading ? <p className="text-sm">잠언 묵상 확인 중입니다.</p> : state.error ? <p className="text-sm">잠언365 공급 연결을 확인할 수 없습니다.</p> : !article ? <p className="text-sm">{mode==='today'?'오늘 발행이 확인된 글이 없습니다.':'발행이 확인된 글이 없습니다.'}</p> : <article key={article.id} className="space-y-4">
+          <p className="text-xs text-gray-500">{mode==='today'?'오늘의 발행글':'보관 발행글'} · {state.data?.dayKey}</p>
+          <h3 className="serif text-xl font-bold leading-snug text-[#344b3c]">{article.title}</h3>
+          <div className="rounded-xl bg-[#f2f5ef] p-4"><p className="font-semibold">{article.reference}</p><p className="mt-2 text-sm leading-6">{article.scripture}</p></div>
+          <p className="whitespace-pre-wrap text-base leading-8">{article.body}</p>
+          <div className="border-t pt-4"><h4 className="font-semibold">오늘의 묵상 질문</h4><p className="mt-1 leading-7">{article.question}</p></div>
+          <div className="rounded-xl bg-[#f2f5ef] p-4"><h4 className="font-semibold">생활 속 한 가지 실천</h4><p className="mt-1 leading-7">{article.action}</p></div>
+        </article>}
+      </div>
+    </div>
+  </section>;
+}
+
 export default function Bible365EntryShell(){
   const [locale,setLocale]=useState(()=>typeof window==='undefined'?'ko-KR':currentLocale());
   useEffect(()=>{
@@ -31,10 +77,12 @@ export default function Bible365EntryShell(){
           </div>
           <div className="flex flex-wrap gap-2">
             <a href="#content-area" className="rounded-full bg-[#5D6D5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4a574c]">오늘 말씀 보기</a>
+            <a href="#proverbs365" className="rounded-full border border-[#5D6D5F] px-4 py-2 text-sm font-semibold text-[#435247] hover:bg-white">잠언365</a>
             {botUrl?<a href={botUrl} target="_blank" rel="noreferrer" className="rounded-full border border-[#5D6D5F] px-4 py-2 text-sm font-semibold text-[#435247] hover:bg-white">묵상 도우미</a>:<span aria-disabled="true" title="VITE_BOTS_FRONT_URL is not configured" className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-400">묵상 도우미 연결 대기</span>}
           </div>
         </div>
       </div>
     </section>
+    <Proverbs365Corner />
   </>;
 }
