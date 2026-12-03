@@ -806,7 +806,7 @@ export default function App() {
             {!enginePack && <div role="status" className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700">{isEngineLoading ? '오늘의 성경365 확인 중입니다.' : '오늘의 성경365 공급을 아직 확인하지 못했습니다.'}<button type="button" onClick={() => callBibleEngine('today', true)} disabled={isEngineLoading} className="ml-2 min-h-12 underline">다시 확인</button></div>}
           </div>
           {enginePack && enginePack.items && (
-            <section className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-6">
+            <section aria-label="성경365 일일 묵상" className="bg-white border border-gray-100 rounded-2xl p-4 sm:p-6 shadow-sm space-y-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4">
                 <div className="space-y-1">
                   <div className="text-sm font-bold text-[#5D6D5F]">{isTodayReady(enginePack, seoulDay()) ? t('todaySectionTitle') : '보관 말씀 · 오늘자 5건 공급 미확인'}</div>
@@ -1017,7 +1017,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="bg-white border-t border-gray-100 py-12 mt-20">
+      <footer className="bg-white border-t border-gray-100 pt-12 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] mt-20">
         <div className="max-w-7xl mx-auto px-4 text-center">
           <p className="text-sm text-gray-500 serif">{t('footerSource')}</p>
           <p className="text-xs text-gray-400 mt-2">{t('footerCopyright')}</p>
