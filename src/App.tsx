@@ -33,6 +33,8 @@ const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const WEBAPP_URL = '/api/bible365/engine';
 const DELIVERY_ENGINE_URL = '/api/bible365/engine';
 const ENGINE_CONFIG_ERROR: string | null = null;
+const seoulDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const isTodayReady = (pack: DailyPack | null, day: string) => !!pack && pack.dayKey === day && Array.isArray(pack.items) && pack.items.length === 5 && new Set(pack.items.map(x => x.id)).size === 5 && new Set(pack.items.map(x => x.slot)).size === 5 && pack.items.every(x => !!x.id?.trim() && Number.isInteger(x.slot) && Number(x.slot) >= 1 && Number(x.slot) <= 5 && !!x.bible?.ref?.trim() && !!x.bible?.text?.trim() && !!x.devotion?.title?.trim() && !!x.devotion?.body?.trim());
 const DEV_TOOLS_ENABLED = import.meta.env.DEV && new URLSearchParams(window.location.search).get('devtools') === '1';
 
 export default function App() {
@@ -232,7 +234,7 @@ export default function App() {
     }
 
     // ✅ 오늘 날짜 기반 캐시 키 생성
-    const todayStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); // canonical KST
+    const todayStr = seoulDay(); // canonical KST
     const cacheKey = `bible_engine_cache_${todayStr}`;
 
     let hasCachedData = false;
@@ -248,7 +250,7 @@ export default function App() {
         try {
           const pack = JSON.parse(cached);
           console.log("🚀 Using cached engine data for today, but will revalidate in background.");
-          if (pack.dayKey === todayStr && Array.isArray(pack.items) && pack.items.length === 5 && pack.items.every((item: { id?: string }) => typeof item.id === 'string' && item.id.trim()) && new Set(pack.items.map((item: { id?: string }) => item.id)).size === 5) {
+          if (isTodayReady(pack, todayStr)) {
             setEnginePack(pack);
             setSelectedSlot(0);
             hasCachedData = true;
@@ -302,6 +304,7 @@ export default function App() {
       }
       
       const pack = data as DailyPack;
+      if (requestType === 'today' && !isTodayReady(pack, todayStr)) throw new Error('오늘자 묵상 5개가 아직 준비되지 않았습니다. 이전 묵상은 별도로 열 수 있습니다.');
       console.log(`📦 Engine Response (${requestType}):`, pack);
       
       // [DEBUG 1] callBibleEngine 응답 원문에서 payload.items 내부에 필드 확인
@@ -314,22 +317,8 @@ export default function App() {
         status: item.status
       })));
       
-      // 🚨 데이터가 비어있으면 폴백 로직 실행
-      if (!pack.items || pack.items.length === 0) {
-        console.warn(`⚠️ No items found for type: ${requestType}`);
-        
-        if (requestType === 'today') {
-          console.log("🔄 Fallback: Trying 'latest' (Yesterday's data)...");
-          await callBibleEngine('latest');
-          return;
-        } else if (requestType === 'latest') {
-          console.log("🔄 Fallback: Trying 'random' (Previous archive)...");
-          await callBibleEngine('random');
-          return;
-        } else {
-          throw new Error("데이터를 불러올 수 없습니다. (모든 시도 실패)");
-        }
-      }
+      // Archive is opened explicitly, never as today's data.
+      if (!Array.isArray(pack.items) || pack.items.length === 0) throw new Error('선택한 날짜에 읽을 묵상이 없습니다.');
 
       // ✅ 데이터가 있으면 처리 (Adapter 로직 포함)
       if (pack.items && pack.items.length > 0) {
@@ -402,7 +391,7 @@ export default function App() {
           const cachedPack = JSON.parse(cachedStr);
           
           // 단순 ID/updatedAt 비교가 아니라 전체 데이터 비교 (내용 변경 감지)
-          const isContentSame = cachedPack.dayKey === pack.dayKey && JSON.stringify(cachedPack.items) === JSON.stringify(pack.items);
+          const isContentSame = requestType === 'today' && isTodayReady(cachedPack, todayStr) && cachedPack.dayKey === pack.dayKey && JSON.stringify(cachedPack.items) === JSON.stringify(pack.items);
           
           if (isContentSame) {
             console.log("✅ Server data is identical to cached data. No update needed.");
@@ -420,7 +409,7 @@ export default function App() {
       setSelectedSlot(randomIdx);
       
       // ✅ 성공적으로 데이터를 가져왔다면 오늘 날짜로 캐싱 (today 또는 latest인 경우)
-      if (requestType === 'today' && pack.dayKey === todayStr && pack.items?.length === 5 && pack.items.every(item => typeof item.id === 'string' && item.id.trim()) && new Set(pack.items.map(item => item.id)).size === 5) {
+      if (requestType === 'today' && isTodayReady(pack, todayStr)) {
         try {
           localStorage.setItem(cacheKey, JSON.stringify(pack));
         } catch (storageError: any) {
@@ -443,9 +432,11 @@ export default function App() {
 
     } catch (e: any) {
       if (!hasCachedData) {
+        if (requestType === 'today') setEnginePack(null);
         setEngineError(e?.message || '엔진 호출 중 오류가 발생했습니다.');
       } else {
-        console.error("Background revalidation failed:", e);
+        setEngineError('저장된 오늘자 묵상입니다. 최신 공급 상태를 확인하지 못했습니다.');
+        console.error('Background revalidation failed:', e);
       }
     } finally {
       setIsEngineLoading(false);
@@ -471,7 +462,7 @@ export default function App() {
     const jsonpPromise = new Promise<boolean>((resolve) => {
       (window as any)[callbackName] = (data: any) => {
         cleanup();
-        resolve(data && data.success === true);
+        resolve(data && data.success === true && data.ok === true);
       };
       script.src = buildEngineUrl({ ping: '1', callback: callbackName });
       script.onerror = () => {
@@ -803,7 +794,7 @@ export default function App() {
             </div>
           )}
           {error && <p className="text-red-500 text-center font-bold">{error}</p>}
-          {engineError && <p className="text-red-500 text-center font-bold">{engineError}</p>}
+          {engineError && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-center text-sm text-amber-900"><p>{engineError}</p><button className="mt-2 underline" disabled={isEngineLoading} onClick={() => callBibleEngine('latest')}>이전 묵상 열기</button></div>}
 
           <DayContent data={currentVerseData} lang={appLang} />
 
@@ -814,7 +805,7 @@ export default function App() {
             <section className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4">
                 <div className="space-y-1">
-                  <div className="text-sm font-bold text-[#5D6D5F]">{enginePack.dayKey === new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) && enginePack.items.length === 5 && enginePack.items.every(item => typeof item.id === 'string' && item.id.trim()) && new Set(enginePack.items.map(item => item.id)).size === 5 ? t('todaySectionTitle') : '보관 말씀 · 오늘자 5건 공급 미확인'}</div>
+                  <div className="text-sm font-bold text-[#5D6D5F]">{isTodayReady(enginePack, seoulDay()) ? t('todaySectionTitle') : '보관 말씀 · 오늘자 5건 공급 미확인'}</div>
                   <div className="text-xs text-gray-400">{enginePack.dayKey} 업데이트</div>
                 </div>
 
