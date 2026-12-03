@@ -62,7 +62,12 @@ requireText('server.ts', /BIBLE365_ACCESS_TOKEN/, 'server-only access token env'
 requireText('server.ts', /safeCallbackName/, 'safe JSONP compatibility validation');
 requireText('src/main.tsx', /Bible365EntryShell/, 'Bible365 landing/bot entry shell mount');
 requireText('src/components/Bible365EntryShell.tsx', /VITE_BOTS_FRONT_URL/, 'configurable public Bots front URL');
-requireText('src/components/Bible365EntryShell.tsx', /Bible365 landing/, 'Bible365 landing entry');
+requireText('src/components/Bible365EntryShell.tsx', /id="b365-home"/, 'approved Bible365 home anchor');
+requireText('src/components/Bible365EntryShell.tsx', /aria-label="성경365 홈"/, 'accessible Bible365 home label');
+requireText('src/components/Bible365EntryShell.tsx', /href="#b365-daily5"/, 'independent Daily5 destination');
+requireText('src/components/Bible365EntryShell.tsx', /href="#proverbs365"/, 'independent Proverbs365 destination');
+requireText('src/components/Bible365EntryShell.tsx', /aria-label="성경365 주요 메뉴"/, 'approved bottom navigation');
+requireText('src/App.tsx', /id="b365-daily5"/, 'Daily5 destination target');
 
 if (findings.length) {
   console.error('BIBLE365_CANONICAL_GATE_FAIL');
