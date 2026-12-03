@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, BookOpen, Bookmark, CalendarDays, GraduationCap, Heart, House, MessageCircle, NotebookPen, Search, Settings, User } from 'lucide-react';
 
 const BOT_BASE=String(import.meta.env.VITE_BOTS_FRONT_URL||'').trim().replace(/\/+$/,'');
 const LANG_TO_LOCALE:Record<string,string>={KO:'ko-KR',EN:'en-US',JP:'ja-JP',CN:'zh-CN',ES:'es-ES',DE:'de-DE',HI:'hi-IN',HE:'he-IL'};
@@ -67,23 +68,59 @@ export default function Bible365EntryShell(){
   const botUrl=useMemo(()=>BOT_BASE?`${BOT_BASE}/?appId=APP_BIBLE365&locale=${encodeURIComponent(locale)}&source=bible365`:'',[locale]);
 
   return <>
-    <section aria-label="Bible365 landing" className="border-b border-[#e8ece7] bg-gradient-to-br from-[#f7f9f5] via-white to-[#eef5ef] px-4 py-8">
-      <div className="mx-auto max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.22em] text-[#5D6D5F]">BIBLE365 · DAILY WISDOM</p>
-        <div className="mt-3 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-3xl">
-            <h1 className="serif text-3xl font-bold leading-tight text-[#33433a] md:text-4xl">오늘의 말씀을 읽고, 듣고, 기록하고, 다시 찾을 수 있는 하루 묵상 홈</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-600">저장된 성경·묵상 백데이터를 우선 사용하고, 언어·오디오·전달 상태를 같은 계보에서 확인합니다. 연결되지 않은 기능은 성공으로 숨기지 않습니다.</p>
+    <section id="b365-home" aria-label="성경365 홈" lang="ko" className="scroll-mt-4 bg-[#f5f7ef] px-4 py-5 text-[#293d31]">
+      <div className="mx-auto max-w-3xl">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="serif text-2xl font-bold">성경365</h1>
+          <div className="flex gap-2">
+            <a href="#b365-settings-search" aria-label="검색" className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl bg-white focus-visible:outline-2"><Search size={21}/></a>
+            <a href="#b365-settings-search" aria-label="언어 및 설정" className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl bg-white focus-visible:outline-2"><Settings size={21}/></a>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="#content-area" className="rounded-full bg-[#5D6D5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4a574c]">오늘 말씀 보기</a>
-            <a href="#proverbs365" className="rounded-full border border-[#5D6D5F] px-4 py-2 text-sm font-semibold text-[#435247] hover:bg-white">잠언365</a>
-            <a href="#b365-language-help" className="rounded-full border border-[#5D6D5F] px-4 py-2 text-sm font-semibold text-[#435247] hover:bg-white">🌐 Language / 언어</a>
-            {botUrl?<a href={botUrl} target="_blank" rel="noreferrer" className="rounded-full border border-[#5D6D5F] px-4 py-2 text-sm font-semibold text-[#435247] hover:bg-white">묵상 도우미</a>:<span aria-disabled="true" title="VITE_BOTS_FRONT_URL is not configured" className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-400">묵상 도우미 연결 대기</span>}
-          </div>
+        </header>
+        <div className="grid gap-3">
+          <a href="#b365-daily5" className="block rounded-2xl bg-[#dfeadd] p-5 focus-visible:outline-2 focus-visible:outline-offset-2">
+            <p className="text-sm font-medium text-[#405c47]">오늘의 성경365</p>
+            <h2 className="mt-2 text-xl font-bold">일상 속에 비추는 말씀</h2>
+            <p className="mt-2 text-sm leading-6">생활 속에서 발견하는 성경 말씀</p>
+            <span className="mt-3 flex min-h-12 items-center justify-between gap-2 font-semibold">오늘의 글 읽기 <ArrowRight size={18}/></span>
+          </a>
+          <a href="#proverbs365" className="block rounded-2xl bg-[#eee7cf] p-5 text-[#4e4229] focus-visible:outline-2 focus-visible:outline-offset-2">
+            <p className="text-sm font-medium">오늘의 잠언365</p>
+            <h2 className="mt-2 text-xl font-bold">지혜의 등불</h2>
+            <p className="mt-2 text-sm leading-6">인물·예화·비유를 통해 배우는 지혜</p>
+            <span className="mt-3 flex min-h-12 items-center justify-between gap-2 font-semibold">오늘의 잠언 읽기 <ArrowRight size={18}/></span>
+          </a>
         </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+          {[
+            {title:'성경 읽기',description:'본문·검색·통독',note:'기존 말씀·검색 · 통독 준비 중',Icon:BookOpen,href:'#content-area'},
+            {title:'말씀 상담',description:'상황별 말씀 연결',note:botUrl?'외부 묵상 도우미':'상담 연결 준비 중',Icon:MessageCircle,href:botUrl||null},
+            {title:'성경학교',description:'성경 배경·교육·영상',note:'교육 연결 준비 중',Icon:GraduationCap,href:null},
+            {title:'묵상 일기',description:'기도·감사·실천',note:'기기 내 메모 · 분류 준비 중',Icon:NotebookPen,href:'#b365-habit'},
+            {title:'신앙 성장',description:'읽기·학습 기록',note:'기기 내 읽기 기록 · 학습 준비 중',Icon:CalendarDays,href:'#b365-habit'},
+            {title:'나의 말씀',description:'저장·암송·다시 읽기',note:'북마크 · 암송 준비 중',Icon:Bookmark,href:'#b365-habit'}
+          ].map(({title,description,note,Icon,href})=>{
+            const body=<><Icon size={21} className="text-[#526d5b]"/><h3 className="mt-2 font-bold">{title}</h3><p className="mt-1 text-sm leading-6 text-[#46574b]">{description}</p><p className="mt-2 text-xs leading-5 text-[#46574b]">{note}</p></>;
+            return href?<a key={title} href={href} target={href===botUrl?'_blank':undefined} rel={href===botUrl?'noreferrer':undefined} className="min-w-0 break-words rounded-2xl bg-white p-4 focus-visible:outline-2 focus-visible:outline-offset-2">{body}</a>:<div key={title} className="min-w-0 break-words rounded-2xl bg-white p-4">{body}</div>;
+          })}
+        </div>
+        <a href="#b365-language-help" className="mt-3 inline-flex min-h-12 items-center rounded-xl bg-white px-4 text-sm font-semibold">Language / 언어 · Chrome 번역 도움말</a>
       </div>
     </section>
+    <nav aria-label="성경365 주요 메뉴" lang="ko" className="fixed inset-x-0 bottom-0 z-50 border-t border-[#d8e1d6] bg-[#f5f7ef] text-[#405847]" style={{paddingBottom:'env(safe-area-inset-bottom, 0px)'}}>
+      <div className="mx-auto grid max-w-3xl grid-cols-5">
+        {[
+          {title:'홈',Icon:House,href:'#b365-home'},
+          {title:'성경',Icon:BookOpen,href:'#content-area'},
+          {title:'묵상',Icon:Heart,href:'#b365-daily5'},
+          {title:'교육',Icon:GraduationCap,href:null},
+          {title:'MY',Icon:User,href:'#b365-habit'}
+        ].map(({title,Icon,href})=>{
+          const body=<><Icon size={20} aria-hidden="true"/><span className="text-xs font-medium">{title}</span></>;
+          return href?<a key={title} href={href} className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 focus-visible:outline-2">{body}</a>:<span key={title} aria-disabled="true" aria-label="교육 준비 중" className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 text-[#626d63]">{body}</span>;
+        })}
+      </div>
+    </nav>
     <details id="b365-language-help" lang="ko" className="mx-auto my-3 max-w-7xl rounded-xl border border-gray-200 px-4 py-3">
       <summary className="cursor-pointer font-semibold">🌐 Language · Chrome 번역 도움말</summary>
       <p className="mt-2 text-sm leading-6">공개 묵상글은 Chrome 메뉴 → 번역에서 원하는 언어를 선택해 읽을 수 있습니다. 자동 번역은 참고용이며 성경 본문은 검증된 번역본을 우선합니다. 상담·개인 기록·관리 화면은 페이지 번역을 사용하지 마세요.</p>
