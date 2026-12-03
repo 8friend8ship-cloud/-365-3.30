@@ -45,8 +45,11 @@ function readyRows(records) {
 function latestDay(records) {
   const days = readyRows(records).map(r => String(r.DATE || '').match(/\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean).sort();
   return days.length ? days[days.length - 1] : seoulDay();
-}function buildPayload(records, dayKey) {
-  const rows = readyRows(records).filter(r => String(r.DATE || '').includes(dayKey)).sort((a, b) => Number(a.SLOT || 0) - Number(b.SLOT || 0));
+}
+function validDay(day){if(typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;const date=new Date(day+"T00:00:00Z");return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day}
+function completeDaily5(items){return Array.isArray(items)&&items.length===5&&new Set(items.map(i=>i.id)).size===5&&items.every(i=>typeof i.id==="string"&&i.id.trim()!==""&&Number.isInteger(i.slot)&&i.slot>=1&&i.slot<=5&&i.bible?.ref?.trim()&&i.bible?.text?.trim()&&i.devotion?.title?.trim()&&i.devotion?.body?.trim())&&new Set(items.map(i=>i.slot)).size===5}
+function buildPayload(records, dayKey) {
+  const rows = readyRows(records).filter(r => String(r.DATE || '').trim() === dayKey).sort((a, b) => Number(a.SLOT || 0) - Number(b.SLOT || 0));
   const items = rows.map(r => ({
     slot: Number(r.SLOT || 0),
     id: String(r.PACKAGE_ID || ''),
@@ -61,7 +64,7 @@ function latestDay(records) {
     youtube: String(r.YOUTUBE_SCRIPT || ''),
     createdAt: String(r.UPDATED_AT || '')
   }));
-  return { success: true, dayKey, items, updatedAt: new Date().toISOString(), meta: { source: 'CANONICAL_SHEET_GVIZ_SERVER_ONLY', target: 5, produced: items.length, publishMode: 'DRAFT_ONLY' } };
+  return { success: true, dayKey, items, updatedAt: new Date().toISOString(), meta: { source: 'CANONICAL_SHEET_GVIZ_SERVER_ONLY', target: 5, produced: items.length, publishMode: 'DRAFT_ONLY', complete: completeDaily5(items), audioGeneration: 'DISABLED', contentDay: dayKey } };
 }
 
 function send(res, callback, status, payload) {
@@ -82,7 +85,7 @@ function send(res, callback, status, payload) {
     if (String(q.ping || '') === '1') {
       const dayKey = seoulDay();
       const payload = buildPayload(records, dayKey);
-      return send(res, callback, 200, { success: true, ok: payload.items.length === 5, dayKey, produced: payload.items.length });
+      return send(res, callback, 200, { success: true, ok: completeDaily5(payload.items), dayKey, produced: payload.items.length });
     }
     const type = String(q.type || 'daily5_today').toLowerCase();
     let dayKey;
@@ -92,8 +95,9 @@ function send(res, callback, status, payload) {
     else if (type === 'daily5_health') {
       const today = seoulDay();
       const payload = buildPayload(records, today);
-      return send(res, callback, 200, { success: true, ok: payload.items.length === 5, dayKey: today, produced: payload.items.length, ready: payload.items.length === 5 });
+      return send(res, callback, 200, { success: true, ok: completeDaily5(payload.items), dayKey: today, produced: payload.items.length, ready: completeDaily5(payload.items) });
     } else return send(res, callback, 400, { success: false, error: 'UNSUPPORTED_READ_TYPE' });
+    if (!validDay(dayKey)) return send(res, callback, 400, { success: false, error: 'INVALID_DAY_KEY', items: [] });
     return send(res, callback, 200, buildPayload(records, dayKey));
   } catch (error) {
     return send(res, callback, 503, { success: false, error: String(error?.message || error), items: [] });
