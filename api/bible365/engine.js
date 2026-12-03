@@ -67,6 +67,35 @@ function buildPayload(records, dayKey) {
   return { success: true, dayKey, items, updatedAt: new Date().toISOString(), meta: { source: 'CANONICAL_SHEET_GVIZ_SERVER_ONLY', target: 5, produced: items.length, publishMode: 'DRAFT_ONLY', complete: completeDaily5(items), audioGeneration: 'DISABLED', contentDay: dayKey } };
 }
 
+
+const PROVERBS_APPROVED = 'B365_CUSTOM_ORIGINAL_APPROVED_V1';
+const PROVERBS_HEADERS = ['SERIES_ID','DATE_KEY','TITLE_KO','BOOK_CODE','CHAPTER','VERSE_FROM','VERSE_TO','VERSE_REF_KO','VERSE_TEXT_KO','BODY_KO','QUESTION_KO','ACTION_KO','SOURCE_TYPE','ACTIVE'];
+async function loadProverbsRecords() {
+  // Explicit owner-authorized, output-only CSV feed. Never expose the library or raw photo sheets.
+  const configured = String(process.env.BIBLE365_PROVERBS_PUBLISHED_CSV_URL || '').trim();
+  if (!configured) throw new Error('PROVERBS_PUBLISHED_FEED_NOT_CONFIGURED');
+  const url = new URL(configured);
+  if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('PROVERBS_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
+  const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('PROVERBS_FEED_UNAVAILABLE');
+  const text = await response.text();
+  if (text.length > 4000000) throw new Error('PROVERBS_FEED_TOO_LARGE');
+  const rows = parseCsv(text);
+  const headers = (rows.shift() || []).map(v => v.trim().replace(/^\uFEFF/, ''));
+  if (!PROVERBS_HEADERS.every(h => headers.filter(x => x === h).length === 1)) throw new Error('PROVERBS_FEED_SCHEMA_MISMATCH');
+  return rows.map(values => Object.fromEntries(headers.map((h,i) => [h, values[i] || ''])));
+}
+function buildProverbsPayload(records, requested, today) {
+  const active = records.filter(r => r.ACTIVE === 'Y' && r.SOURCE_TYPE === PROVERBS_APPROVED && validDay(r.DATE_KEY) && r.DATE_KEY <= today);
+  const dayKey = requested === 'latest' ? active.map(r => r.DATE_KEY).sort().pop() || today : requested;
+  const matched = active.filter(r => r.DATE_KEY === dayKey);
+  if (matched.length !== 1) return {success:true, ready:false, dayKey, article:null, reason:matched.length ? 'DUPLICATE_PUBLICATION_DAY' : 'NO_APPROVED_ARTICLE'};
+  const r = matched[0];
+  const chapter = Number(r.CHAPTER), from = Number(r.VERSE_FROM), to = Number(r.VERSE_TO);
+  if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>35 || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,reason:'INVALID_APPROVED_ARTICLE'};
+  return {success:true,ready:true,dayKey,article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:r.BODY_KO,question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
+}
+
 function send(res, callback, status, payload) {
   res.statusCode = status;
   res.setHeader('Cache-Control', 'no-store');
@@ -81,6 +110,13 @@ function send(res, callback, status, payload) {
   const q = req.query || {};
   const callback = typeof q.callback === 'string' ? q.callback : '';
   try {
+    const requestedType = String(q.type || 'daily5_today').toLowerCase();
+    if (requestedType.startsWith('proverbs_')) {
+      const today = seoulDay();
+      const requested = requestedType === 'proverbs_today' ? today : requestedType === 'proverbs_latest' ? 'latest' : requestedType === 'proverbs_day' ? String(q.dayKey || '') : '';
+      if (!requested || (requested !== 'latest' && (!validDay(requested) || requested > today))) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
+      return send(res, '', 200, buildProverbsPayload(await loadProverbsRecords(), requested, today));
+    }
     const records = await loadRecords();
     if (String(q.ping || '') === '1') {
       const dayKey = seoulDay();
