@@ -211,7 +211,7 @@ export default function DayContent({ data, lang = 'KO' }: DayContentProps) {
       <div className="text-center mb-16">
         <span style={{color: data.accentColor}} className="font-bold tracking-[0.2em] text-sm uppercase">{data.tag}</span>
         <h1 className="text-4xl md:text-5xl font-bold serif mt-4 text-[#5D6D5F]">{displayTitle}</h1>
-        <div style={{borderColor: data.accentColor}} className="mt-8 max-w-2xl mx-auto p-6 bg-white rounded-2xl shadow-sm border-l-8">
+        <div translate="no" style={{borderColor: data.accentColor}} className="mt-8 max-w-2xl mx-auto p-6 bg-white rounded-2xl shadow-sm border-l-8">
           <p className="text-lg md:text-xl italic text-gray-700 serif leading-relaxed">
             "{displayVerse}"
           </p>
