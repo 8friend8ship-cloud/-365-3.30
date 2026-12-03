@@ -76,7 +76,15 @@ async function loadProverbsRecords() {
   if (!configured) throw new Error('PROVERBS_PUBLISHED_FEED_NOT_CONFIGURED');
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('PROVERBS_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
-  const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
+  let target = url, response;
+  const signal = AbortSignal.timeout(8000);
+  for (let hop=0;hop<=3;hop++) {
+    response = await fetch(target, { cache:'no-store', redirect:'manual', signal });
+    if (![301,302,303,307,308].includes(response.status)) break;
+    if (hop===3 || !response.headers.get('location')) throw new Error('PROVERBS_FEED_REDIRECT_LIMIT');
+    target = new URL(response.headers.get('location'), target);
+    if (target.protocol!=='https:' || target.username || target.password || !(target.hostname==='docs.google.com' || target.hostname.endsWith('-sheets.googleusercontent.com'))) throw new Error('PROVERBS_FEED_REDIRECT_DENIED');
+  }
   if (!response.ok) throw new Error('PROVERBS_FEED_UNAVAILABLE');
   const text = await response.text();
   if (text.length > 4000000) throw new Error('PROVERBS_FEED_TOO_LARGE');
@@ -92,7 +100,7 @@ function buildProverbsPayload(records, requested, today) {
   if (matched.length !== 1) return {success:true, ready:false, dayKey, article:null, reason:matched.length ? 'DUPLICATE_PUBLICATION_DAY' : 'NO_APPROVED_ARTICLE'};
   const r = matched[0];
   const chapter = Number(r.CHAPTER), from = Number(r.VERSE_FROM), to = Number(r.VERSE_TO);
-  if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>35 || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,reason:'INVALID_APPROVED_ARTICLE'};
+  if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>[33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31][chapter-1] || r.VERSE_REF_KO !== `잠언 ${chapter}:${from}${to===from?'':'-'+to}` || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,reason:'INVALID_APPROVED_ARTICLE'};
   return {success:true,ready:true,dayKey,article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:r.BODY_KO,question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
 }
 
