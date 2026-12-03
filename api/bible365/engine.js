@@ -42,9 +42,9 @@ function readyRows(records) {
   return records.filter(r => String(r.READY_YN).toUpperCase() === 'Y' && String(r.RUNTIME_STATE) === 'LIVE_READY');
 }
 
-function latestDay(records) {
-  const days = readyRows(records).map(r => String(r.DATE || '').match(/\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean).sort();
-  return days.length ? days[days.length - 1] : seoulDay();
+function latestDay(records, today = seoulDay()) {
+  const days = [...new Set(readyRows(records).map(r => String(r.DATE || '').trim()).filter(day => validDay(day) && day <= today))].sort().reverse();
+  return days.find(day => completeDaily5(buildPayload(records, day).items)) || today;
 }
 function validDay(day){if(typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;const date=new Date(day+"T00:00:00Z");return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day}
 function completeDaily5(items){return Array.isArray(items)&&items.length===5&&new Set(items.map(i=>i.id)).size===5&&items.every(i=>typeof i.id==="string"&&i.id.trim()!==""&&Number.isInteger(i.slot)&&i.slot>=1&&i.slot<=5&&i.bible?.ref?.trim()&&i.bible?.text?.trim()&&i.devotion?.title?.trim()&&i.devotion?.body?.trim())&&new Set(items.map(i=>i.slot)).size===5}
@@ -141,7 +141,7 @@ function send(res, callback, status, payload) {
       const payload = buildPayload(records, today);
       return send(res, callback, 200, { success: true, ok: completeDaily5(payload.items), dayKey: today, produced: payload.items.length, ready: completeDaily5(payload.items) });
     } else return send(res, callback, 400, { success: false, error: 'UNSUPPORTED_READ_TYPE' });
-    if (!validDay(dayKey)) return send(res, callback, 400, { success: false, error: 'INVALID_DAY_KEY', items: [] });
+    if (!validDay(dayKey) || dayKey > seoulDay()) return send(res, callback, 400, { success: false, error: 'INVALID_DAY_KEY', items: [] });
     return send(res, callback, 200, buildPayload(records, dayKey));
   } catch (error) {
     return send(res, callback, 503, { success: false, error: String(error?.message || error), items: [] });
