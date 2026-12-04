@@ -132,48 +132,55 @@ function b365d5Copy_(slot, p) {
   }
   return {ref:ref,text:text,theme:theme,personaId:per[0],personaName:pname,lenses:per[2],situation:situation,hook:hook,empathy:empathy,principle:principle,action:action,question:question};
 }
-function runBible365Daily5PipelineTick() {
-  var H=b365d5Headers_(), today=b365d5Today_(), runId='B365D5_'+today.replace(/-/g,'')+'_'+Utilities.formatDate(new Date(),'Asia/Seoul','HHmmss');
-  var qsh=b365d5Sheet_('성경365_일일5_Queens',H.q), ssh=b365d5Sheet_('성경365_일일5_Seed',H.s);
-  var t1sh=b365d5Sheet_('성경365_일일5_T1_Template',H.t1), t2sh=b365d5Sheet_('성경365_일일5_T2_Delivery',H.t2);
-  var fsh=b365d5Sheet_('성경365_일일5_Front_Bridge',H.f), rsh=b365d5Sheet_('성경365_일일5_Run_Log',H.r);
-  try {
-    var dedupe=b365d5DedupeToday_(today);
-    var pre=inspectBible365Daily5Runtime();
-    pre.dedupe=dedupe;
-    if (pre.dataOk) { pre.reused=true; pre.ok=(pre.triggerCount===1); return pre; }
-    var passages=b365d5Passages_(today);
-    for (var slot=1;slot<=5;slot++) {
-      var p=passages[slot-1], c=b365d5Copy_(slot,p), pid=String(p.PASSAGE_ID||'P_RUNTIME_'+slot);
-      var qid='Q_D5_'+today.replace(/-/g,'')+'_S'+slot;
-      var sid='SEED_D5_'+today.replace(/-/g,'')+'_S'+slot;
-      var t1id='T1_D5_'+today.replace(/-/g,'')+'_S'+slot;
-      var t2id='T2_D5_'+today.replace(/-/g,'')+'_S'+slot;
-      var pkg='PKG_D5_'+today.replace(/-/g,'')+'_S'+slot;
-      var lineage='Bible_Passage_Library_V2>'+pid+'>Queens>Seed>T1>T2';
-      b365d5Upsert_(qsh,H.q,{DATE:today,SLOT:slot},{DATE:today,SLOT:slot,QUEENS_ID:qid,SOURCE_TYPE:'BIBLE_PASSAGE_RUNTIME',PASSAGE_ID:pid,BIBLE_REF:c.ref,BIBLE_TEXT:c.text,SITUATION:c.situation,THEME:c.theme,USER_OR_MARKET_NEED:'매일 말씀 기반 5개 묵상 자동생산',SOURCE_LINEAGE:'Bible_Passage_Library_V2>'+pid,RIGHTS:'INTERNAL_VERIFIED_SOURCE',STATUS:'RUNTIME_QUEENS_READY',UPDATED_AT:new Date()});
-      b365d5Upsert_(ssh,H.s,{DATE:today,SLOT:slot},{DATE:today,SLOT:slot,SEED_ID:sid,QUEENS_ID:qid,PASSAGE_ID:pid,BIBLE_REF:c.ref,THEME:c.theme,SITUATION:c.situation,PERSONA_ID:c.personaId,PERSONA_NAME:c.personaName,LENSES:c.lenses,STORY_SEED:'상황→본문문맥→8단계 렌즈→실천→질문',FRONT_USE:'FRONT_DAILY5',REUSE_PRIORITY:'HIGH',STATUS:'RUNTIME_SEED_READY',UPDATED_AT:new Date()});
-      b365d5Upsert_(t1sh,H.t1,{DATE:today,SLOT:slot},{DATE:today,SLOT:slot,T1_ID:t1id,SEED_ID:sid,PASSAGE_ID:pid,BIBLE_REF:c.ref,BIBLE_TEXT:c.text,PERSONA_ID:c.personaId,PERSONA_NAME:c.personaName,SITUATION:c.situation,STORYBOARD:'DRYWRITER_BIBLE_DAILY5_STORYBOARD_V2_20260906|상황→본문→묵상→실천→질문',LENSES:c.lenses,HOOK:c.hook,EMPATHY:c.empathy,PRINCIPLE:c.principle,ACTION_24H:c.action,QUESTION:c.question,STATUS:'RUNTIME_T1_READY'});
-      var frontLong=c.hook+' '+c.empathy+' '+c.principle+' 오늘의 실천: '+c.action+' 묵상 질문: '+c.question;
-      var yt='[HOOK] '+c.hook+'\n[WORD] '+c.ref+'\n[TEXT] '+c.text+'\n[INSIGHT] '+c.principle+'\n[ACTION] '+c.action+'\n[QUESTION] '+c.question;
-      var blog='## '+c.hook+' · '+c.ref+'\n'+c.text+'\n\n'+c.empathy+' '+c.principle+'\n\n**오늘의 실천** '+c.action+'\n\n**묵상 질문** '+c.question;
-      var shortText=c.ref+' · '+c.principle+' '+c.action+' #성경365 #묵상';
-      var audio=c.ref+'. '+c.text+' '+c.principle+' '+c.action;
-      var tags='성경365,묵상,'+String(p.BOOK||'성경')+','+c.personaName;
-      b365d5Upsert_(t2sh,H.t2,{DATE:today,SLOT:slot},{DATE:today,SLOT:slot,T2_ID:t2id,T1_ID:t1id,SEED_ID:sid,BIBLE_REF:c.ref,PERSONA_ID:c.personaId,FRONT_LONG:frontLong,YOUTUBE_SCRIPT:yt,BLOG_NEWSLETTER:blog,SHORT_SOCIAL:shortText,AUDIO_TEXT:audio,TAGS:tags,FRONT_ROUTE:'APP_BIBLE365',PUBLISH_ROUTE:'DRAFT_ONLY',QA_FLAGS:'SCRIPTURE_CONTEXT_REQUIRED,NO_CONDEMNATION_OR_OVERCLAIM,PRACTICAL_ACTION_PRESENT',STATUS:'RUNTIME_T2_READY',UPDATED_AT:new Date()});
-      b365d5Upsert_(fsh,H.f,{DATE:today,SLOT:slot},{DATE:today,SLOT:slot,PACKAGE_ID:pkg,T2_ID:t2id,BIBLE_REF:c.ref,BIBLE_TEXT:c.text,TITLE:c.hook+' · '+c.ref,BODY:frontLong,PERSONA_ID:c.personaId,PERSONA_NAME:c.personaName,YOUTUBE_SCRIPT:yt,SHORT_SOCIAL:shortText,AUDIO_TEXT:audio,TAGS:tags,READY_YN:'Y',RUNTIME_STATE:'LIVE_READY',SOURCE_LINEAGE:lineage,UPDATED_AT:new Date()});
-    }
-    SpreadsheetApp.flush();
-    var check=inspectBible365Daily5Runtime();
-    if (!check.dataOk) throw new Error('B365D5_READBACK_FAIL:'+JSON.stringify(check));
-    rsh.appendRow([new Date(),runId,'E2E_DAILY5','PASS','Queens→Seed→T1→T2→Front runtime 5개 readback PASS',5,5,B365D5_VERSION,'RUNTIME_EXECUTED','repeat tick once; verify idempotency and trigger=1']);
-    check.runId=runId; check.ok=check.dataOk && check.triggerCount===1;
-    return check;
-  } catch(e) {
-    try {rsh.appendRow([new Date(),runId,'E2E_DAILY5','FAIL',String(e&&e.stack||e),5,0,B365D5_VERSION,'RUNTIME_ERROR','fix cause and rerun']);} catch(ignore) {}
-    throw e;
-  }
+// P0-38: prepare-only; no trusted owner approval source is connected yet.
+function b365d5ApprovedOutputHeaders_() {
+  return ['DATE','SLOT','PACKAGE_ID','T2_ID','BIBLE_REF','BIBLE_TEXT','TITLE','BODY','PERSONA_ID','PERSONA_NAME','YOUTUBE_SCRIPT','SHORT_SOCIAL','AUDIO_TEXT','TAGS','READY_YN','RUNTIME_STATE','UPDATED_AT','TRACK','SOURCE_ID','R1_STATUS','R2_STATUS','R3_STATUS','OWNER_APPROVED_YN','APPROVAL_ID','CONTENT_SHA256'];
 }
+function b365d5HashStrings_(fields) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(fields.map(function(v){return String(v==null?'':v); })), Utilities.Charset.UTF_8).map(function(b){return ('0'+(b&255).toString(16)).slice(-2);}).join('');
+}
+function b365d5ApprovalInputHash_(front) {
+  return b365d5HashStrings_(b365d5Headers_().f.filter(function(h){return ['READY_YN','RUNTIME_STATE'].indexOf(h)<0;}).map(function(h){return front[h];}));
+}
+function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
+  var fail=function(reason){return {ok:false,hold:reason,rows:[]};};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day||day>b365d5Today_())return fail('INVALID_DAY');
+  if(![t1,t2,front,receipts].every(function(x){return Array.isArray(x)&&x.length===5;}))return fail('APPROVED_INPUT_COUNT');
+  var groups=[t1,t2,front,receipts], keys=['T1_ID','T2_ID','PACKAGE_ID','APPROVAL_ID'];
+  var clean=function(x){return typeof x==='string'&&x.trim()!=='';};
+  for(var i=0;i<groups.length;i++){
+    var rows=groups[i];
+    if(rows.some(function(x){return !x||String(x.DATE)!==day||!/^[1-5]$/.test(String(x.SLOT));})||new Set(rows.map(function(x){return String(x.SLOT);})).size!==5)return fail('INVALID_SLOT_OR_DATE');
+    var ids=rows.map(function(x){return x[keys[i]];});
+    if(ids.some(function(x){return !clean(x);})||new Set(ids).size!==5)return fail('DUPLICATE_OR_EMPTY_ID');
+  }
+  var output=[],headers=b365d5ApprovedOutputHeaders_();
+  for(var slot=1;slot<=5;slot++){
+    var match=function(rows){return rows.find(function(x){return Number(x.SLOT)===slot;});};
+    var a=match(t1),b=match(t2),f=match(front),r=match(receipts);
+    if(a.T1_ID!==b.T1_ID||!clean(a.SEED_ID)||a.SEED_ID!==b.SEED_ID||b.T2_ID!==f.T2_ID||r.PACKAGE_ID!==f.PACKAGE_ID||r.T2_ID!==b.T2_ID||r.T1_ID!==a.T1_ID||a.BIBLE_REF!==b.BIBLE_REF||a.BIBLE_REF!==f.BIBLE_REF||a.BIBLE_TEXT!==f.BIBLE_TEXT||a.PERSONA_ID!==b.PERSONA_ID||b.PERSONA_ID!==f.PERSONA_ID||b.FRONT_LONG!==f.BODY)return fail('CHAIN_MISMATCH');
+    if(!['TITLE','BODY','BIBLE_REF','BIBLE_TEXT','PERSONA_ID','SOURCE_LINEAGE','UPDATED_AT'].every(function(k){return clean(f[k]);}))return fail('MISSING_CONTENT');
+    if(r.TRACK!=='TRACK_A'||r.R1_STATUS!=='PASS'||r.R2_STATUS!=='PASS'||r.R3_STATUS!=='PASS'||r.OWNER_APPROVED_YN!=='Y'||!clean(r.SOURCE_ID)||!clean(r.APPROVAL_ID)||!clean(r.REVIEW_EVIDENCE_ID))return fail('APPROVAL_REQUIRED');
+    if(r.REVIEWED_INPUT_SHA256!==b365d5ApprovalInputHash_(f))return fail('APPROVED_SNAPSHOT_MISMATCH');
+    var row={};headers.slice(0,-1).forEach(function(k){row[k]=String(f[k]==null?'':f[k]);});
+    row.TRACK='TRACK_A';row.SOURCE_ID=r.SOURCE_ID;row.R1_STATUS=r.R1_STATUS;row.R2_STATUS=r.R2_STATUS;row.R3_STATUS=r.R3_STATUS;row.OWNER_APPROVED_YN=r.OWNER_APPROVED_YN;row.APPROVAL_ID=r.APPROVAL_ID;row.READY_YN='Y';row.RUNTIME_STATE='LIVE_READY';
+    row.CONTENT_SHA256=b365d5HashStrings_(headers.slice(0,-1).map(function(k){return row[k];}));
+    output.push(row);
+  }
+  return {ok:true,hold:'',rows:output};
+}
+function runBible365Daily5PipelineTick() {
+  // Existing entrypoint preserved; legacy destructive rewrite disabled.
+  var lock=LockService.getScriptLock();
+  if(!lock.tryLock(1000))return {ok:false,hold:'LOCK_BUSY',writes:0};
+  try {
+    var pre=inspectBible365Daily5Runtime();
+    var names=['Queens','Seed','T1','T2','Front'];
+    if(!pre.counts||names.some(function(k){return !Number.isInteger(pre.counts[k])||pre.counts[k]<0;}))return {ok:false,hold:'INVALID_COUNTS',writes:0};
+    return {ok:false,hold:names.some(function(k){return pre.counts[k]>0;})?'PRESERVE_EXISTING_AWAIT_TRUSTED_APPROVAL':'TRUSTED_APPROVAL_SOURCE_NOT_CONNECTED',writes:0,counts:pre.counts,triggerCount:pre.triggerCount};
+  } finally {lock.releaseLock();}
+}
+
 function b365d5TodayRows_(sheetName, today) {
   var ss=b365d5SS_(), sh=ss.getSheetByName(sheetName);
   if (!sh || sh.getLastRow()<2) return [];
