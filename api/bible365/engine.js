@@ -121,15 +121,28 @@ async function loadProverbsRecords() {
   if (!PROVERBS_HEADERS.every(h => headers.filter(x => x === h).length === 1)) throw new Error('PROVERBS_FEED_SCHEMA_MISMATCH');
   return rows.map(values => Object.fromEntries(headers.map((h,i) => [h, values[i] || ''])));
 }
+function validAnnualDay(day) {
+  return typeof day === 'string' && /^\d{2}-\d{2}$/.test(day) && validDay(`2000-${day}`);
+}
+
 function buildProverbsPayload(records, requested, today) {
-  const active = records.filter(r => r.ACTIVE === 'Y' && r.SOURCE_TYPE === PROVERBS_APPROVED && validDay(r.DATE_KEY) && r.DATE_KEY <= today);
-  const dayKey = requested === 'latest' ? active.map(r => r.DATE_KEY).sort().pop() || today : requested;
-  const matched = active.filter(r => r.DATE_KEY === dayKey);
-  if (matched.length !== 1) return {success:true, ready:false, dayKey, article:null, reason:matched.length ? 'DUPLICATE_PUBLICATION_DAY' : 'NO_APPROVED_ARTICLE'};
+  const annual = requested === 'latest' || validAnnualDay(requested);
+  const active = records.filter(row => row.ACTIVE === 'Y' && row.SOURCE_TYPE === PROVERBS_APPROVED && (
+    annual ? validAnnualDay(row.DATE_KEY) : validDay(row.DATE_KEY) && row.DATE_KEY <= today
+  ));
+  const monthDay = today.slice(5);
+  const dayKey = requested === 'latest'
+    ? active.map(row => row.DATE_KEY).filter(day => day <= monthDay && validDay(`${today.slice(0, 4)}-${day}`)).sort().at(-1) || monthDay
+    : requested;
+  const matched = active.filter(row => row.DATE_KEY === dayKey);
+  if (matched.length !== 1) {
+    const code = matched.length ? 'DUPLICATE_PUBLICATION_DAY' : records.some(row => row.DATE_KEY === dayKey) ? 'APPROVAL_HOLD' : 'EMPTY_ROWS';
+    return {success:true, ready:false, dayKey, article:null, code, reason:matched.length ? 'DUPLICATE_PUBLICATION_DAY' : 'NO_APPROVED_ARTICLE'};
+  }
   const r = matched[0];
   const chapter = Number(r.CHAPTER), from = Number(r.VERSE_FROM), to = Number(r.VERSE_TO);
-  if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>[33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31][chapter-1] || r.VERSE_REF_KO !== `잠언 ${chapter}:${from}${to===from?'':'-'+to}` || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,reason:'INVALID_APPROVED_ARTICLE'};
-  return {success:true,ready:true,dayKey,article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:r.BODY_KO,question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
+  if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>[33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31][chapter-1] || r.VERSE_REF_KO !== `잠언 ${chapter}:${from}${to===from?'':'-'+to}` || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,code:'INVALID_APPROVED_ARTICLE',reason:'INVALID_APPROVED_ARTICLE'};
+  return {success:true,ready:true,dayKey,code:'READY',article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:r.BODY_KO,question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
 }
 
 function send(res, callback, status, payload) {
@@ -155,12 +168,12 @@ function send(res, callback, status, payload) {
     }
     if (requestedType.startsWith('proverbs_')) {
       const today = seoulDay();
-      const requested = requestedType === 'proverbs_today' ? today : requestedType === 'proverbs_latest' ? 'latest' : requestedType === 'proverbs_day' ? String(q.dayKey || '') : '';
-      if (!requested || (requested !== 'latest' && (!validDay(requested) || requested > today))) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
-      const rows=await loadProverbsRecords();
-      const payload=buildProverbsPayload(rows,requested,today);
-      payload.code=payload.ready?'READY':rows.some(r=>r.DATE_KEY===payload.dayKey)?'APPROVAL_HOLD':'EMPTY_ROWS';
-      if (payload.article) await attachAudio('B',payload.dayKey,[payload.article]);
+      const modes = { proverbs_today: today.slice(5), proverbs_latest: 'latest', proverbs_day: q.dayKey };
+      const requested = Object.hasOwn(modes, requestedType) ? modes[requestedType] : undefined;
+      const valid = requestedType === 'proverbs_latest' || validAnnualDay(requested) || (validDay(requested) && requested <= today);
+      if (!valid) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
+      const payload = buildProverbsPayload(await loadProverbsRecords(), requested, today);
+      if (payload.article && validDay(payload.dayKey)) await attachAudio('B',payload.dayKey,[payload.article]);
       return send(res,'',200,payload);
     }
     const {records,hold} = await loadRecords();

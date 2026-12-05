@@ -5,9 +5,14 @@ import {todayKey,buildPayload,buildProverbsPayload,loadRecords,loadProverbsRecor
 async function inspect(track, today) {
   try {
     const {records:rows,hold} = track==='A' ? await loadRecords() : {records:await loadProverbsRecords(),hold:''};
-    const todayRows=rows.filter(r=>(r.DATE||r.DATE_KEY)===today);
-    const ready=track==='A'?buildPayload(rows,today).items.length:Number(buildProverbsPayload(rows,today,today).ready);
-    return {code:hold || (ready?'READY':todayRows.length?'APPROVAL_HOLD':'EMPTY_ROWS'),rows:rows.length,todayRows:todayRows.length,ready};
+    const dayKey = track === 'A' ? today : today.slice(5);
+    const todayRows = rows.filter(row => (track === 'A' ? row.DATE : row.DATE_KEY) === dayKey).length;
+    if (track === 'B') {
+      const result = buildProverbsPayload(rows, dayKey, today);
+      return {code:result.code,rows:rows.length,todayRows,ready:Number(result.ready)};
+    }
+    const ready = buildPayload(rows, today).items.length;
+    return {code:hold || (ready?'READY':todayRows?'APPROVAL_HOLD':'EMPTY_ROWS'),rows:rows.length,todayRows,ready};
   } catch(e) {return {code:diagnostic(e)};}
 }
 
