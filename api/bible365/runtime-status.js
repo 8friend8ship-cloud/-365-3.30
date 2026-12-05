@@ -1,13 +1,13 @@
-import {canonicalTable,diagnostic} from '../../lib/bible365/source.js';
+import {diagnostic} from '../../lib/bible365/source.js';
 import {audioInventory} from '../../lib/bible365/audio.js';
-import {todayKey,buildPayload,buildProverbsPayload} from './engine.js';
+import {todayKey,buildPayload,buildProverbsPayload,loadRecords,loadProverbsRecords} from './engine.js';
 
 async function inspect(track, today) {
   try {
-    const rows=await canonicalTable(track==='A'?'daily':'proverbs');
+    const {records:rows,hold} = track==='A' ? await loadRecords() : {records:await loadProverbsRecords(),hold:''};
     const todayRows=rows.filter(r=>(r.DATE||r.DATE_KEY)===today);
     const ready=track==='A'?buildPayload(rows,today).items.length:Number(buildProverbsPayload(rows,today,today).ready);
-    return {code:ready?'READY':todayRows.length?'APPROVAL_HOLD':'EMPTY_ROWS',rows:rows.length,todayRows:todayRows.length,ready};
+    return {code:hold || (ready?'READY':todayRows.length?'APPROVAL_HOLD':'EMPTY_ROWS'),rows:rows.length,todayRows:todayRows.length,ready};
   } catch(e) {return {code:diagnostic(e)};}
 }
 

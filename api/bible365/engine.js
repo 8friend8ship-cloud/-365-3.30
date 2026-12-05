@@ -189,7 +189,7 @@ function send(res, callback, status, payload) {
   }
 }
 
-export {seoulDay as todayKey, buildPayload, buildProverbsPayload};
+export {seoulDay as todayKey, buildPayload, buildProverbsPayload, loadRecords, loadProverbsRecords};
 
 export async function approvedArticle(track,day,id) {
   if (!validDay(day)||day>seoulDay()) return null;

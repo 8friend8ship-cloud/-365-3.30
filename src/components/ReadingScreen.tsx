@@ -10,12 +10,46 @@ export default function ReadingScreen({ track, search = false, habits = false, i
   const [data, setData] = useState<ReadingSet | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    const controller = new AbortController();
+    let closed = false;
+    let controller: AbortController | null = null;
+    let lastCheck = 0;
+    let lastDay = '';
     setData(null); setError(''); setIndex(0);
-    loadReadings(track, mode, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setData(result); })
-      .catch(e => { if (!controller.signal.aborted) setError(['ENV_MISSING','PARSE_ERROR','UPSTREAM_401','UPSTREAM_404'].includes(e.message)?e.message:'SOURCE_UNAVAILABLE'); });
-    return () => controller.abort();
+    const refresh = async (initial = false) => {
+      if (closed || controller || (!initial && document.hidden)) return;
+      lastCheck = Date.now();
+      const request = new AbortController();
+      controller = request;
+      try {
+        const result = await loadReadings(track, mode, request.signal);
+        if (closed || request.signal.aborted) return;
+        if (lastDay !== result.date) setIndex(0);
+        else setIndex(i => Math.min(i, Math.max(0, result.articles.length - 1)));
+        lastDay = result.date;
+        setData(result); setError('');
+      } catch (e) {
+        if (closed || request.signal.aborted) return;
+        setData(null);
+        const message = e instanceof Error ? e.message : '';
+        setError(['ENV_MISSING','PARSE_ERROR','UPSTREAM_401','UPSTREAM_404'].includes(message)?message:'SOURCE_UNAVAILABLE');
+      } finally { if (controller === request) controller = null; }
+    };
+    const resume = () => {
+      if (!document.hidden && Date.now() - lastCheck >= 60000) void refresh();
+    };
+    void refresh(true);
+    const owner = isOwnerPreview();
+    const timer = owner ? undefined : window.setInterval(resume, 300000);
+    if (!owner) {
+      window.addEventListener('focus', resume);
+      document.addEventListener('visibilitychange', resume);
+    }
+    return () => {
+      closed = true; controller?.abort();
+      if (timer !== undefined) window.clearInterval(timer);
+      window.removeEventListener('focus', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [track, mode, attempt]);
   const label = track === 'A' ? '성경365' : '잠언365';
   const items = data?.articles.filter(a => !search || (a.title + ' ' + a.reference + ' ' + a.body).includes(query.trim())) || [];
