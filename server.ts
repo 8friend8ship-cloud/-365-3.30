@@ -4,6 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
+import readingHandler from './api/bible365/engine.js';
+import audioHandler from './api/bible365/audio.js';
+import statusHandler from './api/bible365/runtime-status.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -110,6 +113,10 @@ async function startServer() {
   // Canonical Bible365 content/voice gateway. Supports the existing JSONP front contract,
   // but all private ids/tokens are injected only on the server.
   app.get('/api/bible365/engine', async (req, res) => {
+    const type = String(req.query.type || 'daily5_today');
+    if (type.startsWith('daily5_') || type.startsWith('proverbs_') || type==='review_snapshot' || req.query.ping === '1') {
+      return readingHandler(req, res);
+    }
     try {
       const response = await fetchCanonicalGas(req);
       const body = await response.text();
@@ -190,30 +197,7 @@ async function startServer() {
     }
   });
 
-  // Binary endpoint retained for download/playback adapters that prefer normal audio bytes.
-  app.get('/api/bible365/audio', async (req, res) => {
-    const fileId = typeof req.query.id === 'string' ? req.query.id : '';
-    if (!fileId) {
-      res.status(400).json({ error: 'Missing fileId' });
-      return;
-    }
-
-    try {
-      const dataUri = await fetchAudioDataUri(fileId);
-      const matches = dataUri.match(/^data:([A-Za-z0-9.+/-]+);base64,(.+)$/);
-      if (!matches || matches.length !== 3) throw new Error('Invalid data URI format');
-
-      const mimeType = matches[1];
-      const buffer = Buffer.from(matches[2], 'base64');
-      res.setHeader('Content-Type', mimeType);
-      res.setHeader('Content-Length', buffer.length);
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-      res.send(buffer);
-    } catch (error: any) {
-      console.error('[Bible365 audio gateway]', error?.message || error);
-      res.status(502).json({ error: 'BIBLE365_AUDIO_GATEWAY_UNAVAILABLE' });
-    }
-  });
+  app.get('/api/bible365/audio', audioHandler);
 
   // Compatibility alias for older front code during migration.
   app.get('/api/audio-proxy', (req, res) => {
@@ -222,19 +206,7 @@ async function startServer() {
     res.redirect(307, `/api/bible365/audio?${query.toString()}`);
   });
 
-  app.get('/api/bible365/runtime-status', (_req, res) => {
-    const configured = Boolean(ENGINE_WEBAPP_URL && ACCESS_TOKEN && SPREADSHEET_ID);
-    res.json({
-      appId: 'APP_BIBLE365',
-      canonicalRepo: '8friend8ship-cloud/-365-3.30',
-      canonicalGroup: 'BIBLE365',
-      mode: configured ? 'CANONICAL_SERVER_GATEWAY' : 'CONFIG_REQUIRED',
-      configured,
-      browserSecretExposure: false,
-      browserPrivateIdExposure: false,
-      backdataMode: 'BIBLE1_CANONICAL_CHAIN',
-    });
-  });
+  app.get('/api/bible365/runtime-status', statusHandler);
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });

@@ -67,7 +67,8 @@ requireText('src/components/Bible365EntryShell.tsx', /aria-label="성경365 홈"
 requireText('src/components/Bible365EntryShell.tsx', /href="#b365-daily5"/, 'independent Daily5 destination');
 requireText('src/components/Bible365EntryShell.tsx', /href="#proverbs365"/, 'independent Proverbs365 destination');
 requireText('src/components/Bible365EntryShell.tsx', /aria-label="성경365 주요 메뉴"/, 'approved bottom navigation');
-requireText('src/App.tsx', /id="b365-daily5"/, 'Daily5 destination target');
+requireText('src/components/Bible365EntryShell.tsx', /<ReadingScreen /, 'independent reader screen');
+if (/<App\s*\/>/.test(fs.readFileSync(path.join(root, 'src/main.tsx'), 'utf8'))) findings.push('Legacy App mounted below home');
 
 if (findings.length) {
   console.error('BIBLE365_CANONICAL_GATE_FAIL');

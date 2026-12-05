@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import type { ProverbData } from '../data/proverbs';
 
 type Props = {
-  data: ProverbData | null;
+  data: Pick<ProverbData, 'id'|'reference'|'title'|'verse'> | null;
+  privatePreview?: boolean;
   onOpenArchive: () => void;
 };
 
@@ -12,7 +13,7 @@ const readJson = <T,>(key: string, fallback: T): T => {
 };
 const writeJson = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 
-export default function DailyHabitPanel({ data, onOpenArchive }: Props) {
+export default function DailyHabitPanel({ data, onOpenArchive, privatePreview }: Props) {
   const contentId = data?.id || data?.reference || 'today';
   const [completed, setCompleted] = useState<string[]>(() => readJson('b365_completed_days', []));
   const [bookmarks, setBookmarks] = useState<string[]>(() => readJson('b365_bookmarks', []));
@@ -53,7 +54,7 @@ export default function DailyHabitPanel({ data, onOpenArchive }: Props) {
       <div className="flex flex-wrap gap-2">
         <button onClick={toggleComplete} className="rounded-full border px-3 py-2 text-sm">{doneToday ? '✓ 오늘 완료' : '오늘 완료하기'}</button>
         <button onClick={toggleBookmark} className="rounded-full border px-3 py-2 text-sm">{bookmarked ? '★ 저장됨' : '☆ 북마크'}</button>
-        <button onClick={share} className="rounded-full border px-3 py-2 text-sm">공유</button>
+        {!privatePreview && <button onClick={share} className="rounded-full border px-3 py-2 text-sm">공유</button>}
         <button onClick={onOpenArchive} className="rounded-full border px-3 py-2 text-sm">최근 말씀</button>
       </div>
     </div>

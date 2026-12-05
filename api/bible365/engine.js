@@ -1,3 +1,5 @@
+import {canonicalTable, diagnostic} from '../../lib/bible365/source.js';
+import {audioFor, audioInventory, audioPath} from '../../lib/bible365/audio.js';
 import { createHash } from 'node:crypto';
 function parseCsv(text) {
   const rows = [];
@@ -29,7 +31,10 @@ function daily5Digest(row) {
 async function loadRecords() {
   // Owner-authorized output-only feed; never fall back to working sheets.
   const configured = String(process.env.BIBLE365_DAILY5_PUBLISHED_CSV_URL || '').trim();
-  if (!configured) return {records:[],hold:'APPROVED_DAILY5_FEED_NOT_CONFIGURED'};
+  if (!configured) {
+    if (process.env.VERCEL_ENV !== 'preview') return {records:[],hold:'ENV_MISSING'};
+    return {records:await canonicalTable('daily'),hold:''};
+  }
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('DAILY5_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
@@ -52,7 +57,7 @@ function approvedDaily5Row(r) {
   return r.TRACK==='TRACK_A' && r.READY_YN==='Y' && r.RUNTIME_STATE==='LIVE_READY' &&
     r.R1_STATUS==='PASS' && r.R2_STATUS==='PASS' && r.R3_STATUS==='PASS' && r.OWNER_APPROVED_YN==='Y' &&
     ['PACKAGE_ID','T2_ID','SOURCE_ID','APPROVAL_ID','BIBLE_REF','BIBLE_TEXT','TITLE','BODY','PERSONA_ID'].every(k=>typeof r[k]==='string'&&r[k].trim()) &&
-    validDay(r.DATE) && /^[1-5]$/.test(r.SLOT) && /^[a-f0-9]{64}$/.test(r.CONTENT_SHA256) && daily5Digest(r)===r.CONTENT_SHA256;
+    /^말씀 요지\s*(?:\([^)]*\))?\s*:/.test(r.BIBLE_TEXT) && validDay(r.DATE) && /^[1-5]$/.test(r.SLOT) && /^[a-f0-9]{64}$/.test(r.CONTENT_SHA256) && daily5Digest(r)===r.CONTENT_SHA256;
 }
 function readyRows(records) {
   const keys=['PACKAGE_ID','T2_ID','APPROVAL_ID'], counts=keys.map(()=>new Map());
@@ -93,7 +98,10 @@ const PROVERBS_HEADERS = ['SERIES_ID','DATE_KEY','TITLE_KO','BOOK_CODE','CHAPTER
 async function loadProverbsRecords() {
   // Explicit owner-authorized, output-only CSV feed. Never expose the library or raw photo sheets.
   const configured = String(process.env.BIBLE365_PROVERBS_PUBLISHED_CSV_URL || '').trim();
-  if (!configured) throw new Error('PROVERBS_PUBLISHED_FEED_NOT_CONFIGURED');
+  if (!configured) {
+    if (process.env.VERCEL_ENV !== 'preview') throw Error('ENV_MISSING');
+    return canonicalTable('proverbs');
+  }
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('PROVERBS_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
@@ -139,11 +147,21 @@ function send(res, callback, status, payload) {
   const callback = typeof q.callback === 'string' ? q.callback : '';
   try {
     const requestedType = String(q.type || 'daily5_today').toLowerCase();
+    if (requestedType==='review_snapshot') {
+      if (process.env.VERCEL_ENV!=='preview' || !process.env.BIBLE365_REVIEW_SNAPSHOT) return send(res,'',404,{code:'PREVIEW_UNAVAILABLE'});
+      res.setHeader('Cache-Control','private, no-store');
+      res.setHeader('Content-Type','application/octet-stream');
+      return res.end(Buffer.from(process.env.BIBLE365_REVIEW_SNAPSHOT,'base64'));
+    }
     if (requestedType.startsWith('proverbs_')) {
       const today = seoulDay();
       const requested = requestedType === 'proverbs_today' ? today : requestedType === 'proverbs_latest' ? 'latest' : requestedType === 'proverbs_day' ? String(q.dayKey || '') : '';
       if (!requested || (requested !== 'latest' && (!validDay(requested) || requested > today))) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
-      return send(res, '', 200, buildProverbsPayload(await loadProverbsRecords(), requested, today));
+      const rows=await loadProverbsRecords();
+      const payload=buildProverbsPayload(rows,requested,today);
+      payload.code=payload.ready?'READY':rows.some(r=>r.DATE_KEY===payload.dayKey)?'APPROVAL_HOLD':'EMPTY_ROWS';
+      if (payload.article) await attachAudio('B',payload.dayKey,[payload.article]);
+      return send(res,'',200,payload);
     }
     const {records,hold} = await loadRecords();
     if (String(q.ping || '') === '1') {
@@ -163,9 +181,34 @@ function send(res, callback, status, payload) {
     } else return send(res, callback, 400, { success: false, error: 'UNSUPPORTED_READ_TYPE' });
     if (!validDay(dayKey) || dayKey > seoulDay()) return send(res, callback, 400, { success: false, error: 'INVALID_DAY_KEY', items: [] });
     const payload = buildPayload(records, dayKey);
-    payload.meta.hold = hold || (payload.meta.complete ? '' : 'NO_COMPLETE_APPROVED_DAILY5');
+    payload.meta.hold = hold || (payload.meta.complete ? '' : records.some(r=>r.DATE===dayKey)?'APPROVAL_HOLD':'EMPTY_ROWS');
+    if (payload.items.length) await attachAudio('A',dayKey,payload.items);
     return send(res, callback, 200, payload);
   } catch (error) {
-    return send(res, callback, 503, { success: false, error: String(error?.message || error), items: [] });
+    return send(res, callback, 503, { success: false, error: diagnostic(error), items: [] });
   }
+}
+
+export {seoulDay as todayKey, buildPayload, buildProverbsPayload};
+
+export async function approvedArticle(track,day,id) {
+  if (!validDay(day)||day>seoulDay()) return null;
+  if (track==='B') {
+    const {article}=buildProverbsPayload(await loadProverbsRecords(),day,seoulDay());
+    return article?.id===id?article:null;
+  }
+  const {records}=await loadRecords();
+  const item=buildPayload(records,day).items.find(i=>i.id===id);
+  return item?{reference:item.bible.ref}:null;
+}
+
+async function attachAudio(track,day,items) {
+  try {
+    const inventory=await audioInventory(track);
+    for (const item of items) {
+      const match=audioFor(inventory,item.id,day,item.reference||item.bible?.ref,'KO');
+      item.audioStatus=match.state;
+      if (match.state==='READY') item.audioUrl=audioPath(track,item.id,day);
+    }
+  } catch(e) { for (const item of items) item.audioStatus=diagnostic(e); }
 }

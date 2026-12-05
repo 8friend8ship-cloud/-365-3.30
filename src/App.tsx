@@ -799,7 +799,7 @@ export default function App() {
 
           <DayContent data={currentVerseData} lang={appLang} />
 
-          <div id="b365-habit" className="scroll-mt-32"><DailyHabitPanel key={currentVerseData?.id || currentVerseData?.reference || 'today'} data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} /></div>
+          <div key={currentVerseData?.id || currentVerseData?.reference || 'today'} id="b365-habit" className="scroll-mt-32"><DailyHabitPanel data={currentVerseData} onOpenArchive={() => setIsListOpen(true)} /></div>
 
           {/* ✅ 엔진 결과 섹션 */}
           <div id="b365-daily5" className="scroll-mt-32" tabIndex={-1}>

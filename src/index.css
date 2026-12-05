@@ -83,3 +83,40 @@ body {
   animation: fade-in-down 0.3s ease-out;
 }
 
+.b365-layout { min-height:100dvh; background:#f5f7ef; padding-bottom:calc(4rem + env(safe-area-inset-bottom)); }
+.b365-detail { max-width:46rem; margin:auto; padding:1rem clamp(1rem,4vw,2rem) 2rem; }
+.back-home { display:inline-flex; align-items:center; min-height:44px; color:#435e49; font-weight:600; }
+.reading { background:#fff; border-radius:1.25rem; padding:clamp(1.15rem,4vw,2.5rem); overflow-wrap:anywhere; }
+.reading-meta,.reference { color:#506952; font-size:.9rem; margin-bottom:1rem; }
+.reading h1 { font-family:var(--font-serif); font-size:clamp(1.6rem,5vw,2.3rem); line-height:1.45; font-weight:700; margin:1rem 0 .5rem; }
+.reading h2 { margin:1.3rem 0 .5rem; font-weight:700; }
+.reading-body,.reading article p,.reading blockquote { white-space:pre-wrap; line-height:1.95; }
+.reading blockquote { border-inline-start:3px solid #9aaf96; background:#f5f7ef; padding:.85rem 1rem; margin:1rem 0; }
+.reading-tools { display:flex; flex-wrap:wrap; gap:.4rem; margin:.8rem 0; }
+.reading-tools button { min-width:44px; min-height:44px; border:1px solid #c5cfc0; border-radius:1rem; padding:.35rem .8rem; }
+.reading-tools button[aria-pressed="true"] { background:#426048; color:white; }
+.reading input { width:100%; border:1px solid #adb9ad; border-radius:.65rem; padding:.6rem; margin:.5rem 0; }
+.feature-heading { display:flex; align-items:center; gap:.5rem; }
+.feature-description { margin-top:.35rem; }
+@media (max-width:600px) {
+  #b365-home { padding:.65rem .8rem; }
+  #b365-home header { margin-bottom:.35rem; }
+  #b365-home .grid { gap:.45rem; }
+  #b365-home .grid > a, #b365-home .grid > div { padding:.72rem .9rem; }
+  #b365-home .grid a span { min-height:1.8rem; margin-top:.35rem; }
+  #b365-home .grid h2, #b365-home .grid h3, #b365-home .grid p { margin-top:.2rem; }
+  #b365-home a[href="#b365-language-help"] { margin-top:.45rem; min-height:2.75rem; }
+}
+@media (max-width:600px) and (max-height:740px) {
+  .b365-layout { padding-bottom:calc(3.5rem + env(safe-area-inset-bottom)); }
+  #b365-home { padding-bottom:0; }
+  #b365-home .grid > a { padding:.48rem .8rem; }
+  #b365-home .grid h2 { font-size:1.1rem; }
+  #b365-home .grid a span { min-height:1.55rem; margin-top:0; }
+  #b365-home .grid { gap:.35rem; }
+}
+
+
+.b365-layout, .reading { word-break:keep-all; overflow-wrap:break-word; }
+.reading article .reference { display:inline-block; flex-shrink:0; max-width:100%; white-space:normal; width:fit-content; }
+.feature-description .planned { display:inline-block; margin-inline-start:.35rem; border-radius:.5rem; padding:0 .35rem; color:#51634c; background:#eaf0e6; white-space:nowrap; }
