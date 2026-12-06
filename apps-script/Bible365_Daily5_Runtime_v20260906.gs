@@ -1,8 +1,10 @@
 /* Bible365 Daily5 runtime - 2026-09-06 */
-const B365D5_VERSION = 'B365_DAILY5_RUNTIME_V2_DATE_NORMALIZE_20260906';
+const B365D5_VERSION = 'B365_DAILY5_RUNTIME_V3_PRIVATE_20261206';
+const B365D5_BOUND_SCRIPT_ID = '1UHtjlz0AYAZi3zKyMr70cxWQZYkI3d84Gda9KnWpDlXmoQ4DwPjz1px8';
 const B365D5_CANONICAL_ID = '1HK4ATRZ-lSZ4fyuZi4ypHodgGZK1kBMsEFkAxOm9904';
 
 function b365d5SS_() {
+  if(ScriptApp.getScriptId()!==B365D5_BOUND_SCRIPT_ID)throw Error('B365D5_BOUND_ID_MISMATCH');
   var ss = SpreadsheetApp.openById(B365D5_CANONICAL_ID);
   if (ss.getId() !== B365D5_CANONICAL_ID) throw new Error('B365D5_CANONICAL_MISMATCH');
   return ss;
@@ -234,22 +236,7 @@ function b365d5TodayRows_(sheetName, today) {
 }
 
 function b365d5DedupeToday_(today) {
-  var names=['성경365_일일5_Queens','성경365_일일5_Seed','성경365_일일5_T1_Template','성경365_일일5_T2_Delivery','성경365_일일5_Front_Bridge'];
-  var removed={};
-  names.forEach(function(name){
-    var sh=b365d5SS_().getSheetByName(name); removed[name]=0;
-    if(!sh||sh.getLastRow()<2) return;
-    var vals=sh.getDataRange().getValues(), headers=vals[0].map(String), m=b365d5Map_(headers), seen={}, del=[];
-    for(var i=vals.length-1;i>=1;i--){
-      if(b365d5DateKey_(vals[i][m.DATE])!==today) continue;
-      var k=today+'|'+String(Number(vals[i][m.SLOT]));
-      if(seen[k]) del.push(i+1); else seen[k]=true;
-    }
-    del.sort(function(a,b){return b-a;}).forEach(function(r){sh.deleteRow(r);});
-    removed[name]=del.length;
-  });
-  SpreadsheetApp.flush();
-  return removed;
+  throw Error('B365D5_DUPLICATE_REQUIRES_MANUAL_REVIEW_NO_DELETE');
 }
 
 function b365d5TriggerEvidence_() {
@@ -304,29 +291,27 @@ function inspectBible365Daily5Runtime() {
   return {ok:dataOk && triggerCount===1,dataOk:dataOk,today:today,counts:counts,duplicateSlots:duplicateSlots,validationErrors:errors,triggerCount:triggerCount,triggerEvidence:evidence,version:B365D5_VERSION};
 }
 
+// The existing 120min schedule is not restored until the real writer is bound and proven.
 function installOrReuseBible365Daily5Trigger() {
-  var handler='runBible365Daily5PipelineTick';
-  var arr=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction && t.getHandlerFunction()===handler;});
-  for (var i=1;i<arr.length;i++) ScriptApp.deleteTrigger(arr[i]);
-  if (!arr.length) ScriptApp.newTrigger(handler).timeBased().everyHours(2).create();
-  var count=b365d5TriggerCount_();
-  if (count!==1) throw new Error('B365D5_TRIGGER_COUNT_FAIL:'+count);
-  return {ok:true,handler:handler,triggerCount:count,everyHours:2,intervalMinutes:120,version:B365D5_VERSION};
+  return {ok:false,hold:'EDITORIAL_WRITER_NOT_BOUND_TRIGGER_INSTALL_HELD',triggerCount:b365d5TriggerCount_(),writes:0};
 }
-
 function removeBible365Daily5DuplicateTriggers() {
-  var handler='runBible365Daily5PipelineTick', arr=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction && t.getHandlerFunction()===handler;});
-  var removed=0; for(var i=1;i<arr.length;i++){ScriptApp.deleteTrigger(arr[i]);removed++;}
-  return {ok:b365d5TriggerCount_()<=1,removed:removed,triggerCount:b365d5TriggerCount_()};
+  return {ok:false,hold:'MANUAL_TRIGGER_REVIEW_REQUIRED_NO_DELETE',triggerCount:b365d5TriggerCount_(),removed:0};
 }
-
+// Manual editor verification; private intake only. No API call, no trigger creation,
+// no dispatcher change, no public output write, no receipt fabrication.
+function runBible365Daily5PrivateTickX2() {
+  if(ScriptApp.getScriptId()!==B365D5_BOUND_SCRIPT_ID)throw Error('B365D5_BOUND_ID_MISMATCH');
+  var day=b365d5Today_();
+  var plan=inspectBible365Daily5SourcePlan();
+  var first=runBible365Daily5PipelineTick(),second=runBible365Daily5PipelineTick();
+  var front=b365d5TodayRows_('성경365_일일5_Front_Bridge',day);
+  var ready=front.filter(function(r){return r.READY_YN==='Y'||r.RUNTIME_STATE==='LIVE_READY';}).length;
+  var ok=first.draftOk===true&&second.draftOk===true&&second.writes===0&&front.length===5&&ready===0;
+  var result={ok:ok,scope:'PRIVATE_INTAKE_ONLY',day:day,first:{draftOk:first.draftOk===true,hold:first.hold,writes:first.writes},second:{draftOk:second.draftOk===true,hold:second.hold,writes:second.writes},frontCount:front.length,publicReady:ready,triggerCount:b365d5TriggerCount_(),newsCandidates:plan.newsCandidateCount,writerSeeds:plan.writerSeedCount,passageCandidates:plan.passageCandidateCount,editorialWriter:'NOT_BOUND',version:B365D5_VERSION};
+  console.log('B365_PRIVATE_RUNTIME_X2 '+JSON.stringify(result));
+  return result;
+}
 function runBible365Daily5RepairAndTest() {
-  var trigger=installOrReuseBible365Daily5Trigger();
-  var first=runBible365Daily5PipelineTick();
-  var second=runBible365Daily5PipelineTick();
-  var finalCheck=inspectBible365Daily5Runtime();
-  if (!finalCheck.ok) throw new Error('B365D5_FINAL_VERIFY_FAIL:'+JSON.stringify(finalCheck));
-  var H=b365d5Headers_(), rsh=b365d5Sheet_('성경365_일일5_Run_Log',H.r);
-  rsh.appendRow([new Date(),'B365D5_REPAIR_X2_'+Utilities.formatDate(new Date(),'Asia/Seoul','yyyyMMdd_HHmmss'),'REPAIR_TEST_X2','PASS','날짜 정규화+중복정리+tick x2+Front READY 5+trigger 1 readback PASS',5,5,B365D5_VERSION,'TRIGGER_1_VERIFIED','central registry update + front readback x2']);
-  return {ok:true,trigger:trigger,first:first,second:second,finalCheck:finalCheck};
+  return runBible365Daily5PrivateTickX2();
 }
