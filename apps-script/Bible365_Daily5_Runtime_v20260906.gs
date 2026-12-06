@@ -1,10 +1,54 @@
 /* Bible365 Daily5 runtime - 2026-09-06 */
-const B365D5_VERSION = 'B365_DAILY5_RUNTIME_V3_PRIVATE_20261206';
+const B365D5_VERSION = 'B365_DAILY5_RUNTIME_V4_FINAL_CONTRACT_20261206';
 const B365D5_BOUND_SCRIPT_ID = '1UHtjlz0AYAZi3zKyMr70cxWQZYkI3d84Gda9KnWpDlXmoQ4DwPjz1px8';
 const B365D5_CANONICAL_ID = '1HK4ATRZ-lSZ4fyuZi4ypHodgGZK1kBMsEFkAxOm9904';
+const B365D5_HISTORICAL_RUNNER_ID = '14uH-WKhFV9wvf4OtPUhvwedDHtjnAX50sgL2ouwG3YMZ5N0te4J3VOBM';
+const B365D5_PRIVATE_ID = '19uE_Y837xWhOgUMnFWy9UeGlPkexi8vWjU704m-GKC0';
+const B365D5_OWNER = 'homedesigntaedi@gmail.com';
+function b365d5RunnerRole_(id) {
+  return id===B365D5_BOUND_SCRIPT_ID?'CANONICAL_BOUND_READ_ONLY':id===B365D5_HISTORICAL_RUNNER_ID?'HISTORICAL_RUNNER_READ_ONLY':'UNKNOWN';
+}
+function b365d5AssertRunner_() {
+  var role=b365d5RunnerRole_(ScriptApp.getScriptId());
+  if(role==='UNKNOWN')throw Error('B365D5_BOUND_ID_MISMATCH');
+  return role;
+}
+function b365d5RuleCheck_(rows) {
+  var expected={TRACK_A_DIVERSITY_RULE_VERSION:'V1_20261205_5SLOT_MATRIX',TRACK_A_SCHEMA_GATE:'REQUIRE_PROPOSED_SLOT_1_TO_5;REQUIRE_VALID_JSON;EXACT_FULLCHARS_MATCH;AUDIO_CONTRACT_CHECK',TRACK_A_CHAR_RANGE:'850-950',TRACK_A_PUBLISH_SAFETY_GATE:'DRAFT_HOLD_DEFAULT;OWNER_APPROVAL_REQUIRED;NO_AUTO_PUBLIC'};
+  return Object.keys(expected).every(function(k){var r=rows.filter(function(x){return x[0]===k;});return r.length===1&&r[0][1]===expected[k];});
+}
+function b365d5AssertLatestRules_() {
+  var sh=b365d5SS_().getSheetByName('00_Control');
+  if(!sh||!b365d5RuleCheck_(sh.getDataRange().getValues()))throw Error('B365D5_FINAL_RULE_MISMATCH');
+}
+function b365d5PrivateSheet_() {
+  b365d5AssertRunner_();
+  var f=DriveApp.getFileById(B365D5_PRIVATE_ID),o=f.getOwner();
+  if(!o||o.getEmail()!==B365D5_OWNER||f.getSharingAccess()!==DriveApp.Access.PRIVATE||f.getEditors().some(function(x){return x.getEmail()!==B365D5_OWNER;})||f.getViewers().some(function(x){return x.getEmail()!==B365D5_OWNER;}))throw Error('B365D5_PRIVATE_PERMISSION_HOLD');
+  var ss=SpreadsheetApp.openById(B365D5_PRIVATE_ID);
+  if(ss.getId()!==B365D5_PRIVATE_ID)throw Error('B365D5_PRIVATE_ID_MISMATCH');
+  var sh=ss.getSheetByName('성경365 A'),headers=['원고 ID','제목','구절','공개 상태','소유자 승인','편집 검수','원문 글자 수','검수본 전문','원본 기록 JSON'];
+  if(!sh||sh.getRange(1,1,1,9).getValues()[0].some(function(v,i){return v!==headers[i];}))throw Error('B365D5_PRIVATE_SCHEMA_MISMATCH');
+  return sh;
+}
+function b365d5PrivateBridgeCheck_(day,t2,front,values) {
+  var fail=function(hold){return {ok:false,hold:hold,matched:0};};
+  if(t2.length!==5||front.length!==5)return fail('PRIVATE_BRIDGE_SOURCE_COUNT');
+  var ids=t2.map(function(x){return x.T2_ID;}),seen=0;
+  for(var i=0;i<5;i++){
+    var t=t2[i],f=front.find(function(x){return x.T2_ID===t.T2_ID;}),rows=values.filter(function(x){return x[0]===t.T2_ID;});
+    if(!f||rows.length!==1)return fail(rows.length>1?'PRIVATE_BRIDGE_DUPLICATE':'PRIVATE_BRIDGE_MISSING');
+    var r=rows[0],meta;
+    try{meta=JSON.parse(r[8]);}catch(e){return fail('PRIVATE_BRIDGE_JSON');}
+    if(r[1]!==f.TITLE||r[2]!==f.BIBLE_REF||r[3]!=='DRAFT_HOLD'||r[4]!=='N'||Number(r[6])!==f.BODY.length||r[7]!==f.BODY||!meta||meta.track!=='TRACK_A'||meta.date!==day||meta.id!==t.T2_ID||meta.sourceT1Id!==t.T1_ID||meta.sourceSeedId!==t.SEED_ID||meta.sourceFrontId!==f.PACKAGE_ID||meta.sourceSheetId!==B365D5_CANONICAL_ID||meta.ownerApproval!=='N'||meta.publicRelease!=='HOLD')return fail('PRIVATE_BRIDGE_CONFLICT');
+    seen++;
+  }
+  return {ok:seen===5&&new Set(ids).size===5,hold:'PUBLIC_APPROVAL_REQUIRED',matched:seen};
+}
+
 
 function b365d5SS_() {
-  if(ScriptApp.getScriptId()!==B365D5_BOUND_SCRIPT_ID)throw Error('B365D5_BOUND_ID_MISMATCH');
+  b365d5AssertRunner_();
   var ss = SpreadsheetApp.openById(B365D5_CANONICAL_ID);
   if (ss.getId() !== B365D5_CANONICAL_ID) throw new Error('B365D5_CANONICAL_MISMATCH');
   return ss;
@@ -49,18 +93,8 @@ function b365d5RowObject_(headers, row) {
   var o={}; headers.forEach(function(h,i){o[h]=row[i];}); return o;
 }
 
-function b365d5Upsert_(sh, headers, key, data) {
-  var m=b365d5Map_(headers), last=sh.getLastRow(), target=0;
-  if (last>1) {
-    var vals=sh.getRange(2,1,last-1,headers.length).getValues();
-    for (var i=0;i<vals.length;i++) {
-      if (b365d5DateKey_(vals[i][m.DATE])===b365d5DateKey_(key.DATE) && Number(vals[i][m.SLOT])===Number(key.SLOT)) {target=i+2;break;}
-    }
-  }
-  var row=headers.map(function(h){return data[h] == null ? '' : data[h];});
-  if (target) sh.getRange(target,1,1,headers.length).setValues([row]);
-  else sh.appendRow(row);
-  return target || sh.getLastRow();
+function b365d5Upsert_(sh,headers,key,data) {
+  throw Error('B365D5_SHARED_WRITE_DISABLED');
 }
 // Canonical read-only source handoff. Editorial material is never a finished article.
 function b365d5SourcePlan_(day,news,writer,passages) {
@@ -105,7 +139,7 @@ function b365d5HashStrings_(fields) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(fields.map(function(v){return String(v==null?'':v); })), Utilities.Charset.UTF_8).map(function(b){return ('0'+(b&255).toString(16)).slice(-2);}).join('');
 }
 function b365d5ApprovalInputHash_(front) {
-  return b365d5HashStrings_(b365d5Headers_().f.filter(function(h){return ['READY_YN','RUNTIME_STATE'].indexOf(h)<0;}).map(function(h){return front[h];}));
+  return b365d5HashStrings_(b365d5Headers_().f.filter(function(h){return ['READY_YN','RUNTIME_STATE'].indexOf(h)<0;}).map(function(h){return h==='DATE'?b365d5DateKey_(front[h]):front[h];}));
 }
 function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
   var fail=function(reason){return {ok:false,hold:reason,rows:[]};};
@@ -115,7 +149,7 @@ function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
   var clean=function(x){return typeof x==='string'&&x.trim()!=='';};
   for(var i=0;i<groups.length;i++){
     var rows=groups[i];
-    if(rows.some(function(x){return !x||String(x.DATE)!==day||!/^[1-5]$/.test(String(x.SLOT));})||new Set(rows.map(function(x){return String(x.SLOT);})).size!==5)return fail('INVALID_SLOT_OR_DATE');
+    if(rows.some(function(x){return !x||b365d5DateKey_(x.DATE)!==day||!/^[1-5]$/.test(String(x.SLOT));})||new Set(rows.map(function(x){return String(x.SLOT);})).size!==5)return fail('INVALID_SLOT_OR_DATE');
     var ids=rows.map(function(x){return x[keys[i]];});
     if(ids.some(function(x){return !clean(x);})||new Set(ids).size!==5)return fail('DUPLICATE_OR_EMPTY_ID');
   }
@@ -125,11 +159,13 @@ function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
     var match=function(rows){return rows.find(function(x){return Number(x.SLOT)===slot;});};
     var a=match(t1),b=match(t2),f=match(front),r=match(receipts);
     if(a.T1_ID!==b.T1_ID||!clean(a.SEED_ID)||a.SEED_ID!==b.SEED_ID||b.T2_ID!==f.T2_ID||r.PACKAGE_ID!==f.PACKAGE_ID||r.T2_ID!==b.T2_ID||r.T1_ID!==a.T1_ID||a.BIBLE_REF!==b.BIBLE_REF||a.BIBLE_REF!==f.BIBLE_REF||a.BIBLE_TEXT!==f.BIBLE_TEXT||a.PERSONA_ID!==b.PERSONA_ID||b.PERSONA_ID!==f.PERSONA_ID||b.FRONT_LONG!==f.BODY)return fail('CHAIN_MISMATCH');
+    var heading=String(b.BLOG_NEWSLETTER||'').match(/^##[ \t]+([^\r\n]+)/);
+    if(!heading||heading[1].trim()!==f.TITLE||!/^말씀 요지\s*(?:\([^)]*\))?\s*:/.test(f.BIBLE_TEXT)||b.AUDIO_TEXT!==f.AUDIO_TEXT||b.YOUTUBE_SCRIPT!==f.YOUTUBE_SCRIPT||b.SHORT_SOCIAL!==f.SHORT_SOCIAL||String(b.TAGS||'')!==String(f.TAGS||'')||b.PUBLISH_ROUTE!=='DRAFT_ONLY'||f.READY_YN!=='N'||f.RUNTIME_STATE!=='DRAFT_HOLD_PRIVATE')return fail('APPROVED_CONTENT_CONTRACT_MISMATCH');
     if(!['TITLE','BODY','BIBLE_REF','BIBLE_TEXT','PERSONA_ID','SOURCE_LINEAGE','UPDATED_AT'].every(function(k){return clean(f[k]);}))return fail('MISSING_CONTENT');
     if(r.TRACK!=='TRACK_A'||r.R1_STATUS!=='PASS'||r.R2_STATUS!=='PASS'||r.R3_STATUS!=='PASS'||r.OWNER_APPROVED_YN!=='Y'||!clean(r.SOURCE_ID)||!clean(r.APPROVAL_ID)||!clean(r.REVIEW_EVIDENCE_ID))return fail('APPROVAL_REQUIRED');
     if(r.REVIEWED_INPUT_SHA256!==b365d5ApprovalInputHash_(f))return fail('APPROVED_SNAPSHOT_MISMATCH');
     var row={};headers.slice(0,-1).forEach(function(k){row[k]=String(f[k]==null?'':f[k]);});
-    row.TRACK='TRACK_A';row.SOURCE_ID=r.SOURCE_ID;row.R1_STATUS=r.R1_STATUS;row.R2_STATUS=r.R2_STATUS;row.R3_STATUS=r.R3_STATUS;row.OWNER_APPROVED_YN=r.OWNER_APPROVED_YN;row.APPROVAL_ID=r.APPROVAL_ID;row.READY_YN='Y';row.RUNTIME_STATE='LIVE_READY';
+    row.DATE=day;row.TRACK='TRACK_A';row.SOURCE_ID=r.SOURCE_ID;row.R1_STATUS=r.R1_STATUS;row.R2_STATUS=r.R2_STATUS;row.R3_STATUS=r.R3_STATUS;row.OWNER_APPROVED_YN=r.OWNER_APPROVED_YN;row.APPROVAL_ID=r.APPROVAL_ID;row.READY_YN='Y';row.RUNTIME_STATE='LIVE_READY';
     row.CONTENT_SHA256=b365d5HashStrings_(headers.slice(0,-1).map(function(k){return row[k];}));
     output.push(row);
   }
@@ -186,6 +222,8 @@ function b365d5PrepareDraftFront_(day,q,s,t1,t2,front,stamp) {
     if(clean(d.PUBLISH_ROUTE)!=='DRAFT_ONLY'||!/^DRAFT_HOLD/.test(clean(d.STATUS)))return fail('DRAFT_ROUTE_REQUIRED');
     if(e){
       if(clean(e.T2_ID)!==clean(d.T2_ID)||clean(e.BODY)!==clean(d.FRONT_LONG)||clean(e.BIBLE_REF)!==clean(c.BIBLE_REF)||clean(e.BIBLE_TEXT)!==clean(c.BIBLE_TEXT)||clean(e.PERSONA_ID)!==clean(c.PERSONA_ID)||String(e.AUDIO_TEXT)!==String(d.AUDIO_TEXT)||String(e.YOUTUBE_SCRIPT)!==String(d.YOUTUBE_SCRIPT)||String(e.SHORT_SOCIAL)!==String(d.SHORT_SOCIAL)||e.READY_YN!=='N'||e.RUNTIME_STATE!=='DRAFT_HOLD_PRIVATE')return fail('PRESERVE_EXISTING_FRONT_CONFLICT');
+      var existingHeading=String(d.BLOG_NEWSLETTER||'').match(/^##[ \t]+([^\r\n]+)/);
+      if(!existingHeading||clean(existingHeading[1])!==clean(e.TITLE)||String(e.TAGS||'')!==String(d.TAGS||''))return fail('PRESERVE_EXISTING_FRONT_CONFLICT');
       if(!clean(e.TITLE)||titles[clean(e.TITLE)])return fail('DRAFT_DUPLICATE_TITLE');
       titles[clean(e.TITLE)]=true;
       continue;
@@ -200,37 +238,36 @@ function b365d5PrepareDraftFront_(day,q,s,t1,t2,front,stamp) {
   var quality=b365d5DraftQuality_(t1,t2);if(!quality.ok)return fail(quality.hold);
   return {ok:true,hold:'PUBLIC_APPROVAL_REQUIRED',rows:result};
 }
+// Canonical source workbook is link-readable; NEVER write unapproved content there.
 function runBible365Daily5PipelineTick() {
-  var lock=LockService.getScriptLock();
+  var role=b365d5AssertRunner_(),lock=LockService.getScriptLock();
   if(!lock.tryLock(1000))return {ok:false,hold:'LOCK_BUSY',writes:0};
   try {
-    var day=b365d5Today_(), H=b365d5Headers_();
-    var names=['성경365_일일5_Queens','성경365_일일5_Seed','성경365_일일5_T1_Template','성경365_일일5_T2_Delivery','성경365_일일5_Front_Bridge'];
+    b365d5AssertLatestRules_();
+    var day=b365d5Today_(),names=['성경365_일일5_Queens','성경365_일일5_Seed','성경365_일일5_T1_Template','성경365_일일5_T2_Delivery','성경365_일일5_Front_Bridge'];
     var groups=names.map(function(name){return b365d5TodayRows_(name,day);});
     if(groups.slice(0,4).some(function(rows){return rows.length!==5;})){
       var plan=inspectBible365Daily5SourcePlan();
-      return {ok:false,hold:'DRAFT_WRITER_INPUT_PENDING',writes:0,counts:groups.map(function(rows){return rows.length;}),sourcePlan:{readyForEditorial:plan.readyForEditorial,newsCandidateCount:plan.newsCandidateCount,writerSeedCount:plan.writerSeedCount,passageCandidateCount:plan.passageCandidateCount,next:plan.next},triggerCount:b365d5TriggerCount_()};
+      return {ok:false,hold:'DRAFT_WRITER_INPUT_PENDING',writes:0,counts:groups.map(function(rows){return rows.length;}),sourcePlan:{readyForEditorial:plan.readyForEditorial,newsCandidateCount:plan.newsCandidateCount,writerSeedCount:plan.writerSeedCount,passageCandidateCount:plan.passageCandidateCount,next:plan.next},runner:role,triggerCount:b365d5TriggerCount_()};
     }
     var stamp=Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm:ss');
     var draft=b365d5PrepareDraftFront_(day,groups[0],groups[1],groups[2],groups[3],groups[4],stamp);
     if(!draft.ok)return {ok:false,hold:draft.hold,writes:0};
-    var sh=b365d5Sheet_(names[4],H.f), start=sh.getLastRow()+1;
-    if(draft.rows.length){
-      if(start+draft.rows.length-1>sh.getMaxRows())return {ok:false,hold:'CAPACITY_ROUTE_REQUIRED',writes:0};
-      sh.getRange(start,1,draft.rows.length,H.f.length).setValues(draft.rows.map(function(row){return H.f.map(function(key){return row[key]==null?'':row[key];});}));
-      SpreadsheetApp.flush();
-    }
-    var check=b365d5TodayRows_(names[4],day);
-    var verified=b365d5PrepareDraftFront_(day,groups[0],groups[1],groups[2],groups[3],check,stamp);
-    var readback=verified.ok&&verified.rows.length===0&&check.length===5;
-    return {ok:false,draftOk:readback,hold:readback?'PUBLIC_APPROVAL_REQUIRED':'DRAFT_READBACK_FAILED',writes:draft.rows.length,frontCount:check.length,triggerCount:b365d5TriggerCount_()};
+    if(draft.rows.length)return {ok:false,hold:'PRIVATE_WRITER_ROUTE_REQUIRED_NO_SHARED_WRITE',writes:0,missingFront:draft.rows.length};
+    var sh=b365d5PrivateSheet_(),rows=sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,9).getValues():[];
+    var check=b365d5PrivateBridgeCheck_(day,groups[3],groups[4],rows);
+    return {ok:false,draftOk:check.ok,hold:check.hold,writes:0,frontCount:groups[4].length,privateMatched:check.matched,runner:role,triggerCount:b365d5TriggerCount_()};
   } finally {lock.releaseLock();}
 }
 
 function b365d5TodayRows_(sheetName, today) {
-  var ss=b365d5SS_(), sh=ss.getSheetByName(sheetName);
-  if (!sh || sh.getLastRow()<2) return [];
-  var vals=sh.getDataRange().getValues(), headers=vals[0].map(String), m=b365d5Map_(headers), out=[];
+  var ss=b365d5SS_(), sh=ss.getSheetByName(sheetName), H=b365d5Headers_();
+  var suffix=sheetName.replace('성경365_일일5_',''),expected={Queens:H.q,Seed:H.s,T1_Template:H.t1,T2_Delivery:H.t2,Front_Bridge:H.f,Run_Log:H.r}[suffix];
+  if(!sh||!expected)throw Error('B365D5_SHEET_MISSING:'+sheetName);
+  var vals=sh.getDataRange().getValues(), headers=vals[0].map(String);
+  if(expected.some(function(h,i){return headers[i]!==h;})||new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)throw Error('B365D5_HEADER_MISMATCH:'+sheetName);
+  if(sh.getLastRow()<2)return [];
+  var m=b365d5Map_(headers), out=[];
   for (var i=1;i<vals.length;i++) if (b365d5DateKey_(vals[i][m.DATE])===today) out.push(b365d5RowObject_(headers,vals[i]));
   return out;
 }
@@ -301,17 +338,24 @@ function removeBible365Daily5DuplicateTriggers() {
 // Manual editor verification; private intake only. No API call, no trigger creation,
 // no dispatcher change, no public output write, no receipt fabrication.
 function runBible365Daily5PrivateTickX2() {
-  if(ScriptApp.getScriptId()!==B365D5_BOUND_SCRIPT_ID)throw Error('B365D5_BOUND_ID_MISMATCH');
+  var role=b365d5AssertRunner_();
   var day=b365d5Today_();
   var plan=inspectBible365Daily5SourcePlan();
   var first=runBible365Daily5PipelineTick(),second=runBible365Daily5PipelineTick();
   var front=b365d5TodayRows_('성경365_일일5_Front_Bridge',day);
   var ready=front.filter(function(r){return r.READY_YN==='Y'||r.RUNTIME_STATE==='LIVE_READY';}).length;
-  var ok=first.draftOk===true&&second.draftOk===true&&second.writes===0&&front.length===5&&ready===0;
-  var result={ok:ok,scope:'PRIVATE_INTAKE_ONLY',day:day,first:{draftOk:first.draftOk===true,hold:first.hold,writes:first.writes},second:{draftOk:second.draftOk===true,hold:second.hold,writes:second.writes},frontCount:front.length,publicReady:ready,triggerCount:b365d5TriggerCount_(),newsCandidates:plan.newsCandidateCount,writerSeeds:plan.writerSeedCount,passageCandidates:plan.passageCandidateCount,editorialWriter:'NOT_BOUND',version:B365D5_VERSION};
+  var ok=first.draftOk===true&&second.draftOk===true&&first.writes===0&&second.writes===0&&first.privateMatched===5&&second.privateMatched===5&&front.length===5&&ready===0;
+  var result={ok:ok,scope:'READ_ONLY_PRIVATE_BRIDGE_VERIFICATION',runner:role,day:day,first:{draftOk:first.draftOk===true,hold:first.hold,writes:first.writes},second:{draftOk:second.draftOk===true,hold:second.hold,writes:second.writes},frontCount:front.length,publicReady:ready,triggerCount:b365d5TriggerCount_(),newsCandidates:plan.newsCandidateCount,writerSeeds:plan.writerSeedCount,passageCandidates:plan.passageCandidateCount,editorialWriter:'NOT_BOUND',version:B365D5_VERSION};
   console.log('B365_PRIVATE_RUNTIME_X2 '+JSON.stringify(result));
   return result;
 }
 function runBible365Daily5RepairAndTest() {
   return runBible365Daily5PrivateTickX2();
 }
+
+// Historical dispatcher names preserved for compatibility; never expose working-sheet drafts.
+function b365d5FrontPayload_(day) {
+  return {success:true,dayKey:b365d5DateKey_(day),items:[],meta:{version:B365D5_VERSION,target:5,produced:0,publishMode:'APPROVED_ONLY',hold:'USE_APPROVED_OUTPUT_ONLY_VERCEL_FEED'}};
+}
+function b365d5LatestDay_(){return b365d5Today_();}
+function b365d5PublicHealth_(){return {success:true,ok:false,ready:false,produced:0,dayKey:b365d5Today_(),version:B365D5_VERSION,hold:'USE_APPROVED_OUTPUT_ONLY_VERCEL_FEED'};}

@@ -1,7 +1,7 @@
 {
-  "version": "B365_DAILY5_V1_20260830",
+  "version": "B365_DAILY5_RUNTIME_V4_FINAL_CONTRACT_20261206",
   "appId": "APP_BIBLE365",
-  "templateId": "DRYWRITER_BIBLE_DAILY5_STORYBOARD_V1_20260830",
+  "templateId": "TPL_TRACK_A_DAILY5_DIVERSITY_V20261205",
   "dailyTarget": 5,
   "sourcePriority": [
     "DB_Map_News (READY, unclaimed; editorial situation candidates only)",
@@ -51,22 +51,27 @@
     "AUDIO_TEXT"
   ],
   "publishPolicy": {
-    "internalDraftAuto": true,
+    "internalDraftAuto": false,
     "externalPublicAuto": false,
-    "approvalRequiredForPublicPublish": true
+    "approvalRequiredForPublicPublish": true,
+    "publicRead": "OWNER_APPROVED_OUTPUT_ONLY"
   },
   "runtime": {
     "handler": "runBible365Daily5PipelineTick",
     "schedule": "EVERY_2_HOURS_IDEMPOTENT",
     "installer": "installOrReuseBible365Daily5Trigger",
-    "health": "b365Daily5Health",
+    "health": "b365d5PublicHealth_",
     "frontReadActions": [
       "daily5_health",
       "daily5_today",
       "daily5_latest",
       "daily5_day"
     ],
-    "doGetIntegration": "Call handleBible365Daily5DoGet(e) from the existing canonical dispatcher; do not replace the existing doGet."
+    "doGetIntegration": "Preserve existing dispatcher. Historical daily5 aliases return no working-sheet content. Vercel approved-output-only CSV is the public read contract. No activation or trigger until one authorized runner is verified.",
+    "executionMode": "READ_ONLY_VERIFICATION_UNTIL_AUTHORIZED_WRITER_AND_RUNNER_VERIFIED",
+    "selectedProductionRunner": null,
+    "historicalRunnerId": "14uH-WKhFV9wvf4OtPUhvwedDHtjnAX50sgL2ouwG3YMZ5N0te4J3VOBM",
+    "canonicalBoundId": "1UHtjlz0AYAZi3zKyMr70cxWQZYkI3d84Gda9KnWpDlXmoQ4DwPjz1px8"
   },
   "sheets": [
     "성경365_일일5_Queens",
@@ -95,7 +100,12 @@
     "removedLegacyReferences": [
       "Daily_Publish_Queue",
       "DB_Map_New"
-    ]
+    ],
+    "canonicalSourceId": "1HK4ATRZ-lSZ4fyuZi4ypHodgGZK1kBMsEFkAxOm9904",
+    "ownerOnlyRecoveryId": "19uE_Y837xWhOgUMnFWy9UeGlPkexi8vWjU704m-GKC0",
+    "sharedDraftWrite": false,
+    "privateRecoveryMode": "READ_ONLY_VERIFY_EXISTING_COPY",
+    "ruleSource": "00_Control"
   },
   "draftQuality": {
     "version": "V1_20261205_5SLOT_MATRIX",
