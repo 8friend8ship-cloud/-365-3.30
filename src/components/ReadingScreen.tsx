@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { isOwnerPreview, loadReadings, type ReadingSet, type Track } from '../services/reading';
-import DailyHabitPanel from './DailyHabitPanel';
+import { PublicReadingActions } from './HabitHub';
 
-export default function ReadingScreen({ track, search = false, habits = false, initialMode = 'today' }: {track: Track; search?: boolean; habits?: boolean; initialMode?: 'today'|'latest'}) {
+export default function ReadingScreen({ track, search = false, initialMode = 'today' }: {track: Track; search?: boolean; initialMode?: 'today'|'latest'}) {
   const [mode, setMode] = useState(initialMode);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -74,7 +74,7 @@ export default function ReadingScreen({ track, search = false, habits = false, i
         {article.question && <><h2>묵상 질문</h2><p>{article.question}</p></>}
         {article.action && <><h2>오늘의 실천</h2><p>{article.action}</p></>}
       </article>
-      {habits && <div key={article.id}><DailyHabitPanel data={{id:article.id,reference:article.reference,title:article.title,verse:article.scripture||''}} privatePreview={data.privatePreview} onOpenArchive={()=>{location.hash='b365-recent'}} /></div>}
+      <div key={track+':'+article.id}><PublicReadingActions article={article} track={track} privatePreview={data.privatePreview}/></div>
     </>}
   </section>;
 }
