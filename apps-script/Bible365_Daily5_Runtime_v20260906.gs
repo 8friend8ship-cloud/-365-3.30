@@ -23,7 +23,7 @@ function b365d5Headers_() {
   return {
     q:['DATE','SLOT','QUEENS_ID','SOURCE_TYPE','PASSAGE_ID','BIBLE_REF','BIBLE_TEXT','SITUATION','THEME','USER_OR_MARKET_NEED','SOURCE_LINEAGE','RIGHTS','STATUS','UPDATED_AT'],
     s:['DATE','SLOT','SEED_ID','QUEENS_ID','PASSAGE_ID','BIBLE_REF','THEME','SITUATION','PERSONA_ID','PERSONA_NAME','LENSES','STORY_SEED','FRONT_USE','REUSE_PRIORITY','STATUS','UPDATED_AT'],
-    t1:['DATE','SLOT','T1_ID','SEED_ID','PASSAGE_ID','BIBLE_REF','BIBLE_TEXT','PERSONA_ID','PERSONA_NAME','SITUATION','STORYBOARD','LENSES','HOOK','EMPATHY','PRINCIPLE','ACTION_24H','QUESTION','STATUS'],
+    t1:['DATE','SLOT','T1_ID','SEED_ID','PASSAGE_ID','BIBLE_REF','BIBLE_TEXT','PERSONA_ID','PERSONA_NAME','SITUATION','STORYBOARD','LENSES','HOOK','EMPATHY','PRINCIPLE','ACTION_24H','QUESTION','STATUS','PROPOSED_SLOT','BG_CATEGORY','POV_TYPE','ENDING_TYPE','DIVERSITY_QA_STATUS','QA_FAIL_REASON'],
     t2:['DATE','SLOT','T2_ID','T1_ID','SEED_ID','BIBLE_REF','PERSONA_ID','FRONT_LONG','YOUTUBE_SCRIPT','BLOG_NEWSLETTER','SHORT_SOCIAL','AUDIO_TEXT','TAGS','FRONT_ROUTE','PUBLISH_ROUTE','QA_FLAGS','STATUS','UPDATED_AT'],
     f:['DATE','SLOT','PACKAGE_ID','T2_ID','BIBLE_REF','BIBLE_TEXT','TITLE','BODY','PERSONA_ID','PERSONA_NAME','YOUTUBE_SCRIPT','SHORT_SOCIAL','AUDIO_TEXT','TAGS','READY_YN','RUNTIME_STATE','SOURCE_LINEAGE','UPDATED_AT'],
     r:['RUN_AT','RUN_ID','STAGE','STATUS','DETAIL','INPUT_COUNT','OUTPUT_COUNT','TEMPLATE_ID','TRIGGER_STATE','NEXT_ACTION']
@@ -60,24 +60,31 @@ function b365d5Upsert_(sh, headers, key, data) {
   else sh.appendRow(row);
   return target || sh.getLastRow();
 }
-function b365d5Passages_(today) {
-  var ss=b365d5SS_(), sh=ss.getSheetByName('Bible_Passage_Library_V2') || ss.getSheetByName('Bible_Passage_Library');
-  if (!sh || sh.getLastRow()<6) throw new Error('B365D5_PASSAGE_LIBRARY_EMPTY');
-  var vals=sh.getDataRange().getValues(), headers=vals[0].map(String), m=b365d5Map_(headers), rows=[];
-  for (var i=1;i<vals.length;i++) {
-    var r=b365d5RowObject_(headers,vals[i]);
-    var active=String(r.ACTIVE||'Y').toUpperCase();
-    var status=String(r.LIB_STATUS||'APPROVED').toUpperCase();
-    var ref=String(r.REF_DISPLAY||r.REF_RANGE||r.REPRESENTATIVE_REF||'').trim();
-    var text=String(r.TEXT_DISPLAY||r.TEXT_FULL||'').trim();
-    if (active==='Y' && (status==='' || status==='APPROVED') && ref && text) rows.push(r);
-  }
-  if (rows.length<5) throw new Error('B365D5_APPROVED_PASSAGES_LT5:' + rows.length);
-  var seed=Number(String(today).replace(/-/g,'')), start=seed % rows.length, out=[];
-  for (var n=0;n<5;n++) out.push(rows[(start+n)%rows.length]);
-  return out;
+// Canonical read-only source handoff. Editorial material is never a finished article.
+function b365d5SourcePlan_(day,news,writer,passages) {
+  var clean=function(v){return String(v==null?'':v).trim();};
+  var unique=function(rows,key){var counts=Object.create(null);rows.forEach(function(r){var id=clean(r[key]);if(id)counts[id]=(counts[id]||0)+1;});return rows.filter(function(r){return clean(r[key])&&counts[clean(r[key])]===1;});};
+  var db=unique(news,'DB_MAP_ID').filter(function(r){return r.STATUS==='READY'&&clean(r.SOURCE_ID)&&clean(r.CORE_TOPIC)&&clean(r.REAL_SCENE)&&!clean(r.CLAIMED_CORE_ID);});
+  var seeds=unique(writer,'CORE_ID').filter(function(r){return r.STATUS==='SEED_READY_RESEARCH_VERIFIED'&&clean(r.DB_MAP_ID)&&clean(r.TOPIC)&&clean(r.REAL_SCENE);});
+  var lib=unique(passages,'PASSAGE_ID').filter(function(r){return r.ACTIVE==='Y'&&r.LIB_STATUS==='APPROVED'&&!clean(r.BLOCK_REASON)&&clean(r.REF_DISPLAY)&&clean(r.TEXT_FULL)&&clean(r.CORE_THEMES)&&clean(r.SOURCE_SHEET)&&clean(r.SOURCE_PASSAGE_ID);});
+  lib.sort(function(a,b){return clean(a.PASSAGE_ID).localeCompare(clean(b.PASSAGE_ID));});
+  var cursor=lib.length?Number(day.replace(/-/g,''))%lib.length:0,selected=[],books={};
+  for(var i=0;i<lib.length&&selected.length<5;i++){var r=lib[(cursor+i)%lib.length];if(!clean(r.BOOK)||books[r.BOOK])continue;books[r.BOOK]=true;selected.push(r);}
+  return {readyForEditorial: selected.length===5,mode:'PRIVATE_EDITORIAL_INPUT_ONLY',sourceTabs:['DB_Map_News','DryWriter_Auto_Input','Bible_Passage_Library_V2'],newsCandidateCount:db.length,writerSeedCount:seeds.length,passageCandidateCount:lib.length,passages:selected.map(function(r){return {passageId:r.PASSAGE_ID,book:r.BOOK,ref:r.REF_DISPLAY,contextHint:r.TEXT_FULL,themes:r.CORE_THEMES,sourceLineage:'Bible_Passage_Library_V2>'+r.PASSAGE_ID,rights:'REVIEW_PENDING'};}),news:db.slice(0,20).map(function(r){return {id:r.DB_MAP_ID,sourceId:r.SOURCE_ID,topic:r.CORE_TOPIC,situation:r.REAL_SCENE};}),writer:seeds.slice(0,20).map(function(r){return {id:r.CORE_ID,dbMapId:r.DB_MAP_ID,topic:r.TOPIC,situation:r.REAL_SCENE};}),next:'EXISTING_EDITORIAL_WRITER_REQUIRED'};
 }
-
+function b365d5SourceRows_(name,required) {
+  var sh=b365d5SS_().getSheetByName(name);
+  if(!sh)throw Error('SOURCE_SHEET_MISSING:'+name);
+  var values=sh.getDataRange().getValues(),headers=values.shift().map(String);
+  if(required.some(function(k){return headers.filter(function(h){return h===k;}).length!==1;}))throw Error('SOURCE_SCHEMA_MISMATCH:'+name);
+  return values.map(function(row){return b365d5RowObject_(headers,row);});
+}
+function inspectBible365Daily5SourcePlan() {
+  return b365d5SourcePlan_(b365d5Today_(),
+    b365d5SourceRows_('DB_Map_News',['DB_MAP_ID','SOURCE_ID','CORE_TOPIC','REAL_SCENE','STATUS','CLAIMED_CORE_ID']),
+    b365d5SourceRows_('DryWriter_Auto_Input',['CORE_ID','DB_MAP_ID','TOPIC','REAL_SCENE','STATUS']),
+    b365d5SourceRows_('Bible_Passage_Library_V2',['PASSAGE_ID','BOOK','REF_DISPLAY','TEXT_FULL','CORE_THEMES','ACTIVE','LIB_STATUS','BLOCK_REASON','SOURCE_SHEET','SOURCE_PASSAGE_ID']));
+}
 function b365d5Persona_(slot) {
   var a=[
     ['PERSONA_LISTEN','경청형','본(本)·믿음과 사랑 / 권위의 근거'],
@@ -87,50 +94,6 @@ function b365d5Persona_(slot) {
     ['PERSONA_GROWTH','배움성장형','은사 / 주님의 뜻 / 섬김']
   ];
   return a[(Number(slot)-1)%a.length];
-}
-function b365d5Copy_(slot, p) {
-  var ref=String(p.REF_DISPLAY||p.REF_RANGE||p.REPRESENTATIVE_REF||'').trim();
-  var text=String(p.TEXT_DISPLAY||p.TEXT_FULL||'').trim();
-  var theme=String(p.CORE_THEMES||'말씀,믿음,생활').replace(/,/g,' · ');
-  var per=b365d5Persona_(slot), pname=per[1];
-  var situation, hook, empathy, principle, action, question;
-  if (slot===1) {
-    situation='말씀을 읽었지만 오늘 삶에서 무엇으로 보여야 할지 막막할 때';
-    hook='말씀을 안다는 것과 오늘 그대로 살아내는 것은 어떻게 연결될까?';
-    empathy='마음으로 동의한 말씀도 바쁜 하루 속에서는 행동으로 이어지지 않을 수 있다.';
-    principle='본문을 먼저 듣고, 믿음이 사랑과 실제 행동으로 이어지는지 점검한다.';
-    action='오늘 본문에서 한 문장을 골라 한 가지 행동으로 옮긴다.';
-    question='오늘 내 믿음은 누구에게 어떤 사랑의 행동으로 보일 수 있는가?';
-  } else if (slot===2) {
-    situation='말씀을 알고도 현실의 선택 앞에서 내 생각이 먼저 앞설 때';
-    hook='지금의 선택에서 말씀보다 먼저 움직이는 것은 무엇일까?';
-    empathy='사실과 감정과 욕심이 섞이면 익숙한 판단을 말씀의 뜻으로 착각하기 쉽다.';
-    principle='배운 말씀을 행동에 연결하기 위해 사실·감정·욕심을 나누어 보고 본문 기준을 다시 확인한다.';
-    action='오늘 결정 하나를 세 칸으로 나눠 적고 본문에 비추어 다시 선택한다.';
-    question='내가 내려놓아야 할 자기중심적 판단은 무엇인가?';
-  } else if (slot===3) {
-    situation='가족이나 사회 관계에서 옳은 말을 했지만 신뢰가 함께 따라오지 않을 때';
-    hook='내 말과 행동은 같은 기준을 향하고 있는가?';
-    empathy='옳은 말도 내 행동과 다르면 상대에게는 기준이 아니라 부담으로 들릴 수 있다.';
-    principle='본문의 기준을 상대에게만 적용하지 않고 나에게도 적용해 겉과 속, 말과 행동의 일관성을 세운다.';
-    action='오늘 한 사람에게 먼저 경청·도움·사과 중 필요한 한 가지를 실행한다.';
-    question='내 관계에서 말보다 행동으로 증명해야 할 것은 무엇인가?';
-  } else if (slot===4) {
-    situation='세상 일과 반복되는 어려움 때문에 신앙의 진보가 보이지 않는다고 느낄 때';
-    hook='성장은 큰 결심보다 어떤 작은 순종을 반복하는가에서 보이지 않을까?';
-    empathy='결과가 늦으면 멈추고 싶지만 인내가 필요한 구간에서 작은 행동이 신앙의 방향을 지킨다.';
-    principle='본문을 오늘의 선택에 연결하고, 지식·감정·의지를 한 방향으로 모아 작은 순종을 반복한다.';
-    action='미루던 선한 일 하나를 10분 시작하고 끝에 배운 점 한 줄을 기록한다.';
-    question='오늘 인내로 남길 수 있는 작은 진보는 무엇인가?';
-  } else {
-    situation='배운 말씀과 받은 능력을 나만 아는 것으로 끝내지 않고 사람을 세우는 데 쓰고 싶을 때';
-    hook='배운 말씀은 누구를 세우고 섬길 때 더 분명해질까?';
-    empathy='가르치려는 마음이 앞서면 상대를 놓칠 수 있고, 섬김만 하다 기준을 잃으면 방향도 흐려질 수 있다.';
-    principle='본문을 기반으로 먼저 배우고 행동한 뒤, 받은 은사를 사랑 안에서 설명하고 섬기는 데 사용한다.';
-    action='오늘 한 사람에게 본문에서 배운 한 가지를 짧게 나누고 그 사람의 이야기도 듣는다.';
-    question='나는 오늘 누구를 가르치기 전에 무엇을 배우고 어떻게 섬길 것인가?';
-  }
-  return {ref:ref,text:text,theme:theme,personaId:per[0],personaName:pname,lenses:per[2],situation:situation,hook:hook,empathy:empathy,principle:principle,action:action,question:question};
 }
 // P0-38: prepare-only; no trusted owner approval source is connected yet.
 function b365d5ApprovedOutputHeaders_() {
@@ -154,6 +117,7 @@ function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
     var ids=rows.map(function(x){return x[keys[i]];});
     if(ids.some(function(x){return !clean(x);})||new Set(ids).size!==5)return fail('DUPLICATE_OR_EMPTY_ID');
   }
+  var quality=b365d5DraftQuality_(t1,t2);if(!quality.ok)return fail(quality.hold);
   var output=[],headers=b365d5ApprovedOutputHeaders_();
   for(var slot=1;slot<=5;slot++){
     var match=function(rows){return rows.find(function(x){return Number(x.SLOT)===slot;});};
@@ -168,6 +132,29 @@ function b365d5PrepareApprovedDay_(day,t1,t2,front,receipts) {
     output.push(row);
   }
   return {ok:true,hold:'',rows:output};
+}
+// Structural checks are not independent theological, rights, or audio-playback approval.
+function b365d5DraftQuality_(t1,t2) {
+  var fail=function(hold){return {ok:false,hold:hold};};
+  if(t1.length!==5||t2.length!==5)return fail('DIVERSITY_COUNT');
+  var backgrounds=['가정','학교','지역','모임','직장'],personas=['PERSONA_LISTEN','PERSONA_REALITY','PERSONA_RELATION','PERSONA_ACTION','PERSONA_GROWTH'],bg=[],pov=[],end=[],ids=[];
+  for(var i=0;i<t1.length;i++){
+    var a=t1[i],b=t2.find(function(r){return String(r.SLOT)===String(a.SLOT);}),meta;
+    if(!b)return fail('DIVERSITY_SLOT');
+    try{meta=JSON.parse(a.STORYBOARD);}catch(e){return fail('DIVERSITY_JSON');}
+    if(!meta||meta.version!=='V1_20261205_5SLOT_MATRIX'||meta.proposedSlot!==Number(a.SLOT)||String(a.PROPOSED_SLOT)!==String(a.SLOT))return fail('DIVERSITY_SLOT');
+    var body=String(b.FRONT_LONG||'');
+    if(body.length<850||body.length>950)return fail('DRAFT_LENGTH_850_950');
+    if(meta.fullChars!==body.length)return fail('DIVERSITY_FULLCHARS');
+    if(!body.includes('묵상 질문:')||!body.includes('오늘의 실천:')||!a.QUESTION||!a.ACTION_24H||meta.question!==a.QUESTION||meta.action!==a.ACTION_24H||!body.includes(a.QUESTION)||!body.includes(a.ACTION_24H))return fail('DRAFT_REFLECTION_SECTIONS');
+    if(String(b.AUDIO_TEXT||'')!==body||!meta.audioContract)return fail('DRAFT_AUDIO_TEXT_MISMATCH');
+    if(meta.background!==a.BG_CATEGORY||meta.pov!==a.POV_TYPE||meta.ending!==a.ENDING_TYPE||backgrounds.indexOf(meta.background)<0||['3인칭','1인칭','대화'].indexOf(meta.pov)<0||['해결','여운','멈춤'].indexOf(meta.ending)<0)return fail('DIVERSITY_METADATA');
+    if(meta.fictionDeclared===true&&!body.startsWith('가상의 일상 이야기입니다.'))return fail('FICTION_DISCLOSURE_REQUIRED');
+    if(personas.indexOf(a.PERSONA_ID)<0)return fail('DIVERSITY_PERSONA');
+    bg.push(meta.background);pov.push(meta.pov);end.push(meta.ending);ids.push(a.PERSONA_ID);
+  }
+  if(new Set(bg).size!==5||pov.filter(function(v){return v==='3인칭';}).length!==3||end.filter(function(v){return v==='해결';}).length!==3||new Set(ids).size!==5)return fail('DIVERSITY_MATRIX');
+  return {ok:true,hold:'INDEPENDENT_QA_REQUIRED'};
 }
 // P1: draft intake is independent of public approval. No generated approval, no overwrite.
 function b365d5PrepareDraftFront_(day,q,s,t1,t2,front,stamp) {
@@ -196,7 +183,7 @@ function b365d5PrepareDraftFront_(day,q,s,t1,t2,front,stamp) {
     bodies[clean(d.FRONT_LONG)]=true;
     if(clean(d.PUBLISH_ROUTE)!=='DRAFT_ONLY'||!/^DRAFT_HOLD/.test(clean(d.STATUS)))return fail('DRAFT_ROUTE_REQUIRED');
     if(e){
-      if(clean(e.T2_ID)!==clean(d.T2_ID)||clean(e.BODY)!==clean(d.FRONT_LONG)||clean(e.BIBLE_REF)!==clean(c.BIBLE_REF)||clean(e.BIBLE_TEXT)!==clean(c.BIBLE_TEXT)||clean(e.PERSONA_ID)!==clean(c.PERSONA_ID))return fail('PRESERVE_EXISTING_FRONT_CONFLICT');
+      if(clean(e.T2_ID)!==clean(d.T2_ID)||clean(e.BODY)!==clean(d.FRONT_LONG)||clean(e.BIBLE_REF)!==clean(c.BIBLE_REF)||clean(e.BIBLE_TEXT)!==clean(c.BIBLE_TEXT)||clean(e.PERSONA_ID)!==clean(c.PERSONA_ID)||String(e.AUDIO_TEXT)!==String(d.AUDIO_TEXT)||String(e.YOUTUBE_SCRIPT)!==String(d.YOUTUBE_SCRIPT)||String(e.SHORT_SOCIAL)!==String(d.SHORT_SOCIAL)||e.READY_YN!=='N'||e.RUNTIME_STATE!=='DRAFT_HOLD_PRIVATE')return fail('PRESERVE_EXISTING_FRONT_CONFLICT');
       if(!clean(e.TITLE)||titles[clean(e.TITLE)])return fail('DRAFT_DUPLICATE_TITLE');
       titles[clean(e.TITLE)]=true;
       continue;
@@ -208,6 +195,7 @@ function b365d5PrepareDraftFront_(day,q,s,t1,t2,front,stamp) {
     titles[title]=true;
     result.push({DATE:day,SLOT:String(n),PACKAGE_ID:'FB_D5_'+day.replace(/-/g,'')+'_S'+n,T2_ID:d.T2_ID,BIBLE_REF:c.BIBLE_REF,BIBLE_TEXT:c.BIBLE_TEXT,TITLE:title,BODY:d.FRONT_LONG,PERSONA_ID:c.PERSONA_ID,PERSONA_NAME:c.PERSONA_NAME,YOUTUBE_SCRIPT:d.YOUTUBE_SCRIPT,SHORT_SOCIAL:d.SHORT_SOCIAL,AUDIO_TEXT:d.AUDIO_TEXT,TAGS:d.TAGS,READY_YN:'N',RUNTIME_STATE:'DRAFT_HOLD_PRIVATE',SOURCE_LINEAGE:clean(a.SOURCE_LINEAGE)+'>Queens>Seed>T1>T2',UPDATED_AT:stamp});
   }
+  var quality=b365d5DraftQuality_(t1,t2);if(!quality.ok)return fail(quality.hold);
   return {ok:true,hold:'PUBLIC_APPROVAL_REQUIRED',rows:result};
 }
 function runBible365Daily5PipelineTick() {
@@ -217,7 +205,10 @@ function runBible365Daily5PipelineTick() {
     var day=b365d5Today_(), H=b365d5Headers_();
     var names=['성경365_일일5_Queens','성경365_일일5_Seed','성경365_일일5_T1_Template','성경365_일일5_T2_Delivery','성경365_일일5_Front_Bridge'];
     var groups=names.map(function(name){return b365d5TodayRows_(name,day);});
-    if(groups.slice(0,4).some(function(rows){return rows.length!==5;}))return {ok:false,hold:'DRAFT_WRITER_INPUT_PENDING',writes:0,counts:groups.map(function(rows){return rows.length;}),triggerCount:b365d5TriggerCount_()};
+    if(groups.slice(0,4).some(function(rows){return rows.length!==5;})){
+      var plan=inspectBible365Daily5SourcePlan();
+      return {ok:false,hold:'DRAFT_WRITER_INPUT_PENDING',writes:0,counts:groups.map(function(rows){return rows.length;}),sourcePlan:{readyForEditorial:plan.readyForEditorial,newsCandidateCount:plan.newsCandidateCount,writerSeedCount:plan.writerSeedCount,passageCandidateCount:plan.passageCandidateCount,next:plan.next},triggerCount:b365d5TriggerCount_()};
+    }
     var stamp=Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm:ss');
     var draft=b365d5PrepareDraftFront_(day,groups[0],groups[1],groups[2],groups[3],groups[4],stamp);
     if(!draft.ok)return {ok:false,hold:draft.hold,writes:0};

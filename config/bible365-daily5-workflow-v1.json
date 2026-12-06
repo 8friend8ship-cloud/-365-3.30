@@ -4,8 +4,9 @@
   "templateId": "DRYWRITER_BIBLE_DAILY5_STORYBOARD_V1_20260830",
   "dailyTarget": 5,
   "sourcePriority": [
-    "Daily_Publish_Queue + DB_Map_New",
-    "Bible_Passage_Library active Proverbs fallback"
+    "DB_Map_News (READY, unclaimed; editorial situation candidates only)",
+    "DryWriter_Auto_Input (SEED_READY_RESEARCH_VERIFIED; editorial seed only)",
+    "Bible_Passage_Library_V2 (ACTIVE=Y, LIB_STATUS=APPROVED, source lineage; context hint only, rights pending)"
   ],
   "pipeline": [
     "DAILY_SOURCE",
@@ -59,7 +60,12 @@
     "schedule": "EVERY_2_HOURS_IDEMPOTENT",
     "installer": "installOrReuseBible365Daily5Trigger",
     "health": "b365Daily5Health",
-    "frontReadActions": ["daily5_health", "daily5_today", "daily5_latest", "daily5_day"],
+    "frontReadActions": [
+      "daily5_health",
+      "daily5_today",
+      "daily5_latest",
+      "daily5_day"
+    ],
     "doGetIntegration": "Call handleBible365Daily5DoGet(e) from the existing canonical dispatcher; do not replace the existing doGet."
   },
   "sheets": [
@@ -79,5 +85,33 @@
     "TODAY_COUNT_EQUALS_5",
     "QUEENS_SEED_T1_T2_FRONT_LINEAGE_COMPLETE",
     "TRIGGER_COUNT_EQUALS_1_BEFORE_RUNTIME_VERIFIED"
-  ]
+  ],
+  "sourceContract": {
+    "mode": "PRIVATE_EDITORIAL_INPUT_ONLY",
+    "sourceInspector": "inspectBible365Daily5SourcePlan",
+    "writer": "EXISTING_EDITORIAL_WRITER_REQUIRED",
+    "noRawVerseQuote": true,
+    "noAutoPublish": true,
+    "removedLegacyReferences": [
+      "Daily_Publish_Queue",
+      "DB_Map_New"
+    ]
+  },
+  "draftQuality": {
+    "version": "V1_20261205_5SLOT_MATRIX",
+    "fullChars": [
+      850,
+      950
+    ],
+    "backgrounds": [
+      "가정",
+      "학교",
+      "지역",
+      "모임",
+      "직장"
+    ],
+    "pov": "3 third-person + 2 first-person/dialogue",
+    "ending": "3 resolved + 2 reflective/pause",
+    "audio": "exact text match; playback approval separate"
+  }
 }
