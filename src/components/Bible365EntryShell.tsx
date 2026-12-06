@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import ReadingScreen from './ReadingScreen';
 import HabitHub from './HabitHub';
+import ScriptureReader from './ScriptureReader';
 import { isOwnerPreview, closeOwnerPreview } from '../services/reading';
 import { ArrowRight, BookOpen, Bookmark, CalendarDays, GraduationCap, Heart, House, MessageCircle, NotebookPen, Search, Settings, User } from 'lucide-react';
 
@@ -56,7 +57,7 @@ export default function Bible365EntryShell(){
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
           {[
-            {title:'성경 읽기',description:'본문·검색·통독',note:'제목·구절로 찾기',Icon:BookOpen,href:'#content-area'},
+            {title:'성경 읽기',description:'본문·검색·통독',note:'사용권 검수 본문',Icon:BookOpen,href:'#b365-scripture'},
             {title:'말씀 상담',description:'상황별 말씀 연결',note:botUrl?'외부 묵상 도우미':'상담 연결 준비 중',Icon:MessageCircle,href:botUrl||'#counsel'},
             {title:'성경학교',description:'성경 배경·교육·영상',note:'교육 연결 준비 중',Icon:GraduationCap,href:'#education'},
             {title:'묵상 일기',description:'기도·감사·실천',note:'기도·감사·실천 기록',Icon:NotebookPen,href:'#b365-journal'},
@@ -70,7 +71,7 @@ export default function Bible365EntryShell(){
       </div>
     </section> : <main className="b365-detail">
       <a className="back-home" href="#b365-home">← 홈으로</a>
-      {['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
+      {page==='b365-scripture' ? <ScriptureReader/> : ['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
         <div key={page}><ReadingScreen track={page==='proverbs365'?'B':'A'} search={page==='content-area'} initialMode={page==='b365-recent'?'latest':'today'} /></div> :
         <section className="reading"><h1>{page==='education'?'성경학교':page==='counsel'?'말씀 상담':page==='b365-settings-search'?'언어 및 설정':page==='b365-language-help'?'언어 도움말':'페이지를 찾을 수 없습니다'}</h1>
           {page==='education' && <p>교육 자료를 준비하고 있습니다.</p>}
@@ -83,7 +84,7 @@ export default function Bible365EntryShell(){
       <div className="mx-auto grid max-w-3xl grid-cols-5">
         {[
           {title:'홈',Icon:House,href:'#b365-home'},
-          {title:'성경',Icon:BookOpen,href:'#content-area'},
+          {title:'성경',Icon:BookOpen,href:'#b365-scripture'},
           {title:'묵상',Icon:Heart,href:'#b365-daily5'},
           {title:'교육',Icon:GraduationCap,href:'#education'},
           {title:'MY',Icon:User,href:'#b365-my'}
