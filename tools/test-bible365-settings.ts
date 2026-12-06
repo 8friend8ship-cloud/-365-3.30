@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {languages,readLanguage,readLocale,readSize,saveLanguage,saveSize} from '../src/services/settings.ts';
+let map=new Map<string,string>();const s={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v)}};
+let n=0;const test=(f:()=>void)=>{f();n++};
+test(()=>assert.equal(readLanguage(s),'KO'));
+test(()=>assert.equal(readLocale(s),'ko-KR'));
+test(()=>assert.equal(readSize(s),'normal'));
+test(()=>{for(const [key,,locale] of languages){saveLanguage(s,key);assert.equal(readLocale(s),locale)}});
+test(()=>{saveSize(s,'larger');assert.equal(readSize(s),'larger');assert.equal(readLanguage(s),'HE')});
+test(()=>{map.set('b365_journal_v1:2026-12-06','preserve');saveLanguage(s,'EN');assert.equal(map.get('b365_journal_v1:2026-12-06'),'preserve')});
+test(()=>{assert.throws(()=>saveLanguage(s,'UNKNOWN'));assert.equal(readLanguage(s),'EN')});
+test(()=>{assert.throws(()=>saveSize(s,'giant'));assert.equal(readSize(s),'larger')});
+test(()=>{map.set('app_lang','jp');assert.equal(readLocale(s),'ja-JP')});
+test(()=>{map.set('app_lang','invalid');map.set('b365_reading_size_v1','invalid');assert.equal(readLocale(s),'ko-KR');assert.equal(readSize(s),'normal')});
+test(()=>{const broken={getItem(){throw Error()},setItem(){throw Error()}};assert.equal(readLanguage(broken),'KO');assert.equal(readSize(broken),'normal');assert.throws(()=>saveSize(broken,'large'))});
+console.log('SETTINGS '+n+'/11 PASS');

@@ -120,3 +120,7 @@ body {
 .b365-layout, .reading { word-break:keep-all; overflow-wrap:break-word; }
 .reading article .reference { display:inline-block; flex-shrink:0; max-width:100%; white-space:normal; width:fit-content; }
 .feature-description .planned { display:inline-block; margin-inline-start:.35rem; border-radius:.5rem; padding:0 .35rem; color:#51634c; background:#eaf0e6; white-space:nowrap; }
+
+/* Device reading accessibility; retain approved card layout. */
+.b365-layout[data-reading-size="large"] .reading :is(.reading-body,p,blockquote,textarea) {font-size:1.15rem;line-height:1.8;overflow-wrap:anywhere;}
+.b365-layout[data-reading-size="larger"] .reading :is(.reading-body,p,blockquote,textarea) {font-size:1.3rem;line-height:1.85;overflow-wrap:anywhere;}

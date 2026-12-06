@@ -4,17 +4,12 @@ import HabitHub from './HabitHub';
 import ScriptureReader from './ScriptureReader';
 import CounselGuide from './CounselGuide';
 import BibleSchool from './BibleSchool';
+import SettingsPanel from './SettingsPanel';
+import {readLocale,readSize} from '../services/settings';
 import { isOwnerPreview, closeOwnerPreview } from '../services/reading';
 import { ArrowRight, BookOpen, Bookmark, CalendarDays, GraduationCap, Heart, House, MessageCircle, NotebookPen, Search, Settings, User } from 'lucide-react';
 
 const BOT_BASE=String(import.meta.env.VITE_BOTS_FRONT_URL||'').trim().replace(/\/+$/,'');
-const LANG_TO_LOCALE:Record<string,string>={KO:'ko-KR',EN:'en-US',JP:'ja-JP',CN:'zh-CN',ES:'es-ES',DE:'de-DE',HI:'hi-IN',HE:'he-IL'};
-
-function currentLocale(){
-  const lang=String(localStorage.getItem('app_lang')||'KO').toUpperCase();
-  return LANG_TO_LOCALE[lang]||'ko-KR';
-}
-
 export default function Bible365EntryShell(){
   const [page,setPage]=useState(()=>location.hash.slice(1)||'b365-home');
   useEffect(()=>{
@@ -22,18 +17,19 @@ export default function Bible365EntryShell(){
     window.addEventListener('hashchange',navigate);
     return ()=>window.removeEventListener('hashchange',navigate);
   },[]);
-  const [locale,setLocale]=useState(()=>typeof window==='undefined'?'ko-KR':currentLocale());
+  const [locale,setLocale]=useState(()=>readLocale(localStorage));
+  const [readingSize,setReadingSize]=useState(()=>readSize(localStorage));
+  const refreshSettings=()=>{setLocale(readLocale(localStorage));setReadingSize(readSize(localStorage));};
   useEffect(()=>{
     const timer=window.setInterval(()=>{
-      const next=currentLocale();
-      setLocale(prev=>prev===next?prev:next);
+      refreshSettings();
     },800);
     return()=>window.clearInterval(timer);
   },[]);
 
   const botUrl=useMemo(()=>BOT_BASE?`${BOT_BASE}/?appId=APP_BIBLE365&locale=${encodeURIComponent(locale)}&source=bible365`:'',[locale]);
 
-  return <div className="b365-layout">
+  return <div className="b365-layout" data-reading-size={readingSize}>
     {page==='b365-home' ? <section id="b365-home" aria-label="성경365 홈" lang="ko" className="scroll-mt-4 bg-[#f5f7ef] px-4 py-5 text-[#293d31]">
       <div className="mx-auto max-w-3xl">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -73,7 +69,7 @@ export default function Bible365EntryShell(){
       </div>
     </section> : <main className="b365-detail">
       <a className="back-home" href="#b365-home">← 홈으로</a>
-      {page==='counsel' ? <CounselGuide externalUrl={botUrl}/> : page==='education' ? <BibleSchool/> : page==='b365-scripture' ? <ScriptureReader/> : ['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
+      {page==='b365-settings-search'||page==='b365-language-help' ? <><SettingsPanel onChange={refreshSettings}/>{isOwnerPreview()&&<button onClick={()=>{closeOwnerPreview();location.hash='b365-home'}}>비공개 미리보기 닫기</button>}</> : page==='counsel' ? <CounselGuide externalUrl={botUrl}/> : page==='education' ? <BibleSchool/> : page==='b365-scripture' ? <ScriptureReader/> : ['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
         <div key={page}><ReadingScreen track={page==='proverbs365'?'B':'A'} search={page==='content-area'} initialMode={page==='b365-recent'?'latest':'today'} /></div> :
         <section className="reading"><h1>{page==='education'?'성경학교':page==='counsel'?'말씀 상담':page==='b365-settings-search'?'언어 및 설정':page==='b365-language-help'?'언어 도움말':'페이지를 찾을 수 없습니다'}</h1>
           {page==='education' && <p>교육 자료를 준비하고 있습니다.</p>}
