@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import ReadingScreen from './ReadingScreen';
 import HabitHub from './HabitHub';
 import ScriptureReader from './ScriptureReader';
+import CounselGuide from './CounselGuide';
+import BibleSchool from './BibleSchool';
 import { isOwnerPreview, closeOwnerPreview } from '../services/reading';
 import { ArrowRight, BookOpen, Bookmark, CalendarDays, GraduationCap, Heart, House, MessageCircle, NotebookPen, Search, Settings, User } from 'lucide-react';
 
@@ -58,20 +60,20 @@ export default function Bible365EntryShell(){
         <div className="mt-3 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
           {[
             {title:'성경 읽기',description:'본문·검색·통독',note:'사용권 검수 본문',Icon:BookOpen,href:'#b365-scripture'},
-            {title:'말씀 상담',description:'상황별 말씀 연결',note:botUrl?'외부 묵상 도우미':'상담 연결 준비 중',Icon:MessageCircle,href:botUrl||'#counsel'},
-            {title:'성경학교',description:'성경 배경·교육·영상',note:'교육 연결 준비 중',Icon:GraduationCap,href:'#education'},
+            {title:'말씀 상담',description:'상황별 말씀 연결',note:'상황 선택형 묵상 안내',Icon:MessageCircle,href:'#counsel'},
+            {title:'성경학교',description:'성경 배경·교육·영상',note:'강의와 학습 기록',Icon:GraduationCap,href:'#education'},
             {title:'묵상 일기',description:'기도·감사·실천',note:'기도·감사·실천 기록',Icon:NotebookPen,href:'#b365-journal'},
             {title:'신앙 성장',description:'읽기·학습 기록',note:'기기 내 읽기 기록',Icon:CalendarDays,href:'#b365-growth'},
             {title:'나의 말씀',description:'저장·암송·다시 읽기',note:'저장·암송·다시 읽기',Icon:Bookmark,href:'#b365-saved'}
           ].map(({title,description,note,Icon,href})=>{
-            const body=<><div className="feature-heading"><Icon size={20} className="text-[#526d5b]"/><h3 className="font-bold">{title}</h3></div><p className="feature-description text-sm text-[#46574b]">{description}{((title==='말씀 상담' && !botUrl) || title==='성경학교') && <small className="planned">예정</small>}</p></>;
+            const body=<><div className="feature-heading"><Icon size={20} className="text-[#526d5b]"/><h3 className="font-bold">{title}</h3></div><p className="feature-description text-sm text-[#46574b]">{description}</p></>;
             return href?<a key={title} href={href} target={href===botUrl?'_blank':undefined} rel={href===botUrl?'noreferrer':undefined} className="min-w-0 break-words rounded-2xl bg-white p-4 focus-visible:outline-2 focus-visible:outline-offset-2">{body}</a>:<div key={title} className="min-w-0 break-words rounded-2xl bg-white p-4">{body}</div>;
           })}
         </div>
       </div>
     </section> : <main className="b365-detail">
       <a className="back-home" href="#b365-home">← 홈으로</a>
-      {page==='b365-scripture' ? <ScriptureReader/> : ['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
+      {page==='counsel' ? <CounselGuide externalUrl={botUrl}/> : page==='education' ? <BibleSchool/> : page==='b365-scripture' ? <ScriptureReader/> : ['b365-journal','b365-growth','b365-saved','b365-my','b365-habit'].includes(page) ? <div key={page}><HabitHub page={page==='b365-habit'?'b365-my':page}/></div> : ['b365-daily5','proverbs365','content-area','b365-recent'].includes(page) ?
         <div key={page}><ReadingScreen track={page==='proverbs365'?'B':'A'} search={page==='content-area'} initialMode={page==='b365-recent'?'latest':'today'} /></div> :
         <section className="reading"><h1>{page==='education'?'성경학교':page==='counsel'?'말씀 상담':page==='b365-settings-search'?'언어 및 설정':page==='b365-language-help'?'언어 도움말':'페이지를 찾을 수 없습니다'}</h1>
           {page==='education' && <p>교육 자료를 준비하고 있습니다.</p>}

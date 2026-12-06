@@ -1,5 +1,6 @@
 import {canonicalTable, diagnostic} from '../../lib/bible365/source.js';
 import {scriptureRequest} from '../../lib/bible365/scripture.js';
+import {educationRequest} from '../../lib/bible365/education.js';
 import {audioFor, audioInventory, audioPath} from '../../lib/bible365/audio.js';
 import { createHash } from 'node:crypto';
 function parseCsv(text) {
@@ -166,6 +167,10 @@ function send(res, callback, status, payload) {
       res.setHeader('Cache-Control','private, no-store');
       res.setHeader('Content-Type','application/octet-stream');
       return res.end(Buffer.from(process.env.BIBLE365_REVIEW_SNAPSHOT,'base64'));
+    }
+    if (['education_list','education_detail'].includes(requestedType)) {
+      const payload=await educationRequest({...q,type:requestedType});
+      return send(res,'',payload.success?200:503,payload);
     }
     if (['scripture_catalog','scripture_read','scripture_search'].includes(requestedType)) {
       const payload=await scriptureRequest({...q,type:requestedType});
