@@ -38,7 +38,8 @@ var B365_DAILY5_LENSES = [
   ['진보의 증거', '일관성 유지', '주님의 뜻']
 ];
 
-function runBible365Daily5PipelineTick() {
+function b365Daily5LegacyTick_DISABLED_() {
+  throw new Error('LEGACY_WRITER_DISABLED_USE_CANONICAL_DRAFT_GATE');
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw new Error('B365_DAILY5_ALREADY_RUNNING');
   var started = new Date();
@@ -125,7 +126,8 @@ function handleBible365Daily5DoGet(e) {
   return null;
 }
 
-function installOrReuseBible365Daily5Trigger() {
+function b365Daily5LegacyInstaller_DISABLED_() {
+  throw new Error('LEGACY_INSTALLER_DISABLED_USE_CANONICAL_TRIGGER');
   var handlers = ScriptApp.getProjectTriggers().map(function(t) { return t.getHandlerFunction(); });
   var own = handlers.filter(function(h) { return h === 'runBible365Daily5PipelineTick'; });
   if (own.length > 1) {
