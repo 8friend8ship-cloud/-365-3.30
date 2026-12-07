@@ -37,11 +37,22 @@ function assertDistinctPublicationFeeds(configured, other) {
   const a = new URL(configured), b = new URL(other.trim());
   if (a.origin === b.origin && a.pathname === b.pathname && a.searchParams.get('gid') === b.searchParams.get('gid')) throw new Error('PUBLICATION_TRACK_COLLISION');
 }
+// Exact owner-approved V2 output-only identity. No old sheet or wrong gid.
+const V2_PUBLISHED_PATH = '/spreadsheets/d/e/2PACX-1vRfYjFfUCOKSuyE1lggFtEX19x2Tg8wiVfUiYyWhZZw7Z5QyQLRPKs17XtxY2VRYm0ZBtNzV1bTLkal/pub';
+function assertV2FeedIdentity(configured, gid) {
+  const u = new URL(configured);
+  if (u.protocol !== 'https:' || u.hostname !== 'docs.google.com' || u.pathname !== V2_PUBLISHED_PATH ||
+      u.searchParams.getAll('gid').length !== 1 || u.searchParams.get('gid') !== gid ||
+      u.searchParams.getAll('output').length !== 1 || u.searchParams.get('output') !== 'csv' ||
+      [...u.searchParams.keys()].some(k=>!['gid','output'].includes(k)) || u.username || u.password || u.port || u.hash)
+    throw Error('V2_OUTPUT_IDENTITY_MISMATCH');
+}
 async function loadRecords() {
   // Owner-authorized output-only feed; never fall back to working sheets.
   const configured = String(process.env.BIBLE365_V2_DAILY5_PUBLISHED_CSV_URL || '').trim();
   if (!configured) return {records:[],hold:'ENV_MISSING'};
   assertDistinctPublicationFeeds(configured, process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL);
+  assertV2FeedIdentity(configured, '0');
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('DAILY5_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
@@ -107,6 +118,7 @@ async function loadProverbsRecords() {
   const configured = String(process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL || '').trim();
   if (!configured) throw Error('ENV_MISSING');
   assertDistinctPublicationFeeds(configured, process.env.BIBLE365_V2_DAILY5_PUBLISHED_CSV_URL);
+  assertV2FeedIdentity(configured, '12071202');
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('PROVERBS_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
