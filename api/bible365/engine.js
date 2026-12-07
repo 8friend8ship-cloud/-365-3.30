@@ -182,6 +182,9 @@ function send(res, callback, status, payload) {
       const requested = Object.hasOwn(modes, requestedType) ? modes[requestedType] : undefined;
       const valid = requestedType === 'proverbs_latest' || validAnnualDay(requested) || (validDay(requested) && requested <= today);
       if (!valid) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
+      if (process.env.VERCEL_ENV === 'production' && !process.env.BIBLE365_PROVERBS_PUBLISHED_CSV_URL?.trim()) {
+        return send(res, '', 200, {success:true,ready:false,dayKey:requested === 'latest' ? null : requested,article:null,code:'ENV_MISSING',reason:'PUBLICATION_FEED_NOT_CONFIGURED'});
+      }
       const payload = buildProverbsPayload(await loadProverbsRecords(), requested, today);
       if (payload.article && validDay(payload.dayKey)) await attachAudio('B',payload.dayKey,[payload.article]);
       return send(res,'',200,payload);

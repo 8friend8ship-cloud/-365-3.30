@@ -59,9 +59,9 @@ export default function ReadingScreen({ track, search = false, initialMode = 'to
     <p className="reading-meta">{label} · {isOwnerPreview() ? '비공개 원고' : mode === 'today' ? '오늘의 글' : '최근 발행글'}{data?.date && ' · ' + data.date}</p>
     {search && <label>본문 검색<input type="search" value={query} onChange={e=>{setQuery(e.target.value); setIndex(0)}} placeholder="제목, 본문 또는 성경 구절" /></label>}
     {!isOwnerPreview() && <div className="reading-tools">{(['today','latest'] as const).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='today'?'오늘':'최근 발행글'}</button>)}</div>}
-    {error ? <p role="status">글 공급을 확인할 수 없습니다. <small>{error}</small> <button onClick={()=>setAttempt(n=>n+1)}>다시 시도</button></p>
+    {error ? <p role="status">글을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. <button onClick={()=>setAttempt(n=>n+1)}>다시 시도</button></p>
      : !data ? <p role="status">글을 불러오는 중입니다.</p>
-     : !article ? <p role="status">{query ? '검색 결과가 없습니다.' : '발행된 글이 아직 없습니다.'} {!query && <><small>{data.code || 'EMPTY_ROWS'}</small> <button onClick={()=>setAttempt(n=>n+1)}>다시 시도</button></>}</p>
+     : !article ? <p role="status">{data.code === 'ENV_MISSING' ? '발행된 글을 연결하고 있습니다.' : query ? '검색 결과가 없습니다.' : mode === 'today' ? '오늘 공개된 글이 아직 없습니다.' : '최근 공개된 글이 없습니다.'} {!query && <button onClick={()=>setAttempt(n=>n+1)}>다시 시도</button>}</p>
      : <>
       {items.length>1 && <nav aria-label="묵상 글 선택" className="reading-tools">{items.map((a,i)=><button key={a.id} aria-label={(i+1)+'번째 글'} aria-pressed={i===index} onClick={()=>choose(i)}>{i+1}</button>)}</nav>}
       <article data-reading-id={article.id}>
