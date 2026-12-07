@@ -1,4 +1,4 @@
-import {canonicalTable, diagnostic} from '../../lib/bible365/source.js';
+import {diagnostic} from '../../lib/bible365/source.js';
 import {scriptureRequest} from '../../lib/bible365/scripture.js';
 import {educationRequest} from '../../lib/bible365/education.js';
 import {audioFor, audioInventory, audioPath} from '../../lib/bible365/audio.js';
@@ -30,13 +30,18 @@ const DAILY5_HASH_FIELDS = DAILY5_HEADERS.slice(0,-1);
 function daily5Digest(row) {
   return createHash('sha256').update(JSON.stringify(DAILY5_HASH_FIELDS.map(h => String(row[h] ?? ''))), 'utf8').digest('hex');
 }
+// V2 output routes are explicit in every environment. Old sheet IDs and old
+// publication env keys must never be consulted by the two article readers.
+function assertDistinctPublicationFeeds(configured, other) {
+  if (!other?.trim()) return;
+  const a = new URL(configured), b = new URL(other.trim());
+  if (a.origin === b.origin && a.pathname === b.pathname && a.searchParams.get('gid') === b.searchParams.get('gid')) throw new Error('PUBLICATION_TRACK_COLLISION');
+}
 async function loadRecords() {
   // Owner-authorized output-only feed; never fall back to working sheets.
-  const configured = String(process.env.BIBLE365_DAILY5_PUBLISHED_CSV_URL || '').trim();
-  if (!configured) {
-    if (process.env.VERCEL_ENV !== 'preview') return {records:[],hold:'ENV_MISSING'};
-    return {records:await canonicalTable('daily'),hold:''};
-  }
+  const configured = String(process.env.BIBLE365_V2_DAILY5_PUBLISHED_CSV_URL || '').trim();
+  if (!configured) return {records:[],hold:'ENV_MISSING'};
+  assertDistinctPublicationFeeds(configured, process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL);
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('DAILY5_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
@@ -99,11 +104,9 @@ const PROVERBS_APPROVED = 'B365_CUSTOM_ORIGINAL_APPROVED_V1';
 const PROVERBS_HEADERS = ['SERIES_ID','DATE_KEY','TITLE_KO','BOOK_CODE','CHAPTER','VERSE_FROM','VERSE_TO','VERSE_REF_KO','VERSE_TEXT_KO','BODY_KO','QUESTION_KO','ACTION_KO','SOURCE_TYPE','ACTIVE'];
 async function loadProverbsRecords() {
   // Explicit owner-authorized, output-only CSV feed. Never expose the library or raw photo sheets.
-  const configured = String(process.env.BIBLE365_PROVERBS_PUBLISHED_CSV_URL || '').trim();
-  if (!configured) {
-    if (process.env.VERCEL_ENV !== 'preview') throw Error('ENV_MISSING');
-    return canonicalTable('proverbs');
-  }
+  const configured = String(process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL || '').trim();
+  if (!configured) throw Error('ENV_MISSING');
+  assertDistinctPublicationFeeds(configured, process.env.BIBLE365_V2_DAILY5_PUBLISHED_CSV_URL);
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !/^\/spreadsheets\/d\/e\/[^/]+\/pub$/.test(url.pathname) || url.searchParams.get('output') !== 'csv' || !/^\d+$/.test(url.searchParams.get('gid') || '') || url.username || url.password) throw new Error('PROVERBS_FEED_MUST_BE_OWNER_APPROVED_OUTPUT_CSV');
   let target = url, response;
@@ -120,7 +123,7 @@ async function loadProverbsRecords() {
   if (text.length > 4000000) throw new Error('PROVERBS_FEED_TOO_LARGE');
   const rows = parseCsv(text);
   const headers = (rows.shift() || []).map(v => v.trim().replace(/^\uFEFF/, ''));
-  if (!PROVERBS_HEADERS.every(h => headers.filter(x => x === h).length === 1)) throw new Error('PROVERBS_FEED_SCHEMA_MISMATCH');
+  if (headers.length !== PROVERBS_HEADERS.length || !PROVERBS_HEADERS.every(h => headers.filter(x => x === h).length === 1) || rows.some(r => r.length !== headers.length)) throw new Error('PROVERBS_FEED_SCHEMA_MISMATCH');
   return rows.map(values => Object.fromEntries(headers.map((h,i) => [h, values[i] || ''])));
 }
 function validAnnualDay(day) {
@@ -182,7 +185,7 @@ function send(res, callback, status, payload) {
       const requested = Object.hasOwn(modes, requestedType) ? modes[requestedType] : undefined;
       const valid = requestedType === 'proverbs_latest' || validAnnualDay(requested) || (validDay(requested) && requested <= today);
       if (!valid) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
-      if (process.env.VERCEL_ENV === 'production' && !process.env.BIBLE365_PROVERBS_PUBLISHED_CSV_URL?.trim()) {
+      if (!process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL?.trim()) {
         return send(res, '', 200, {success:true,ready:false,dayKey:requested === 'latest' ? null : requested,article:null,code:'ENV_MISSING',reason:'PUBLICATION_FEED_NOT_CONFIGURED'});
       }
       const payload = buildProverbsPayload(await loadProverbsRecords(), requested, today);
