@@ -1,3 +1,4 @@
+import ScripturePassage from './ScripturePassage';
 import { useEffect, useState } from 'react';
 import { isOwnerPreview, loadReadings, type ReadingSet, type Track } from '../services/reading';
 import { PublicReadingActions } from './HabitHub';
@@ -67,7 +68,7 @@ export default function ReadingScreen({ track, search = false, initialMode = 'to
       <article data-reading-id={article.id}>
         <h1>{article.title}</h1>
         <p className="reference">{article.reference}</p>
-        {article.scripture && <blockquote translate="no">{article.scripture}</blockquote>}
+        <ScripturePassage reference={article.reference} summary={article.scripture}/>
         {article.audioUrl ? <audio controls preload="none" aria-label="원고 듣기" src={article.audioUrl} /> :
           <p className="reading-meta">{data.privatePreview || article.audioStatus==='ASSET_MISSING'?'이 원고의 음원은 준비 중입니다.':'음원 연결을 확인할 수 없습니다.'}</p>}
         <div className="reading-body">{article.body}</div>
