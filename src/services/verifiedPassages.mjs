@@ -1,3 +1,4 @@
+import {bookCodes,chapterKeys} from './koroldIndex.mjs';
 // KOROLD 1910 Public Domain; exact seven verses verified against official HTML.
 const verses = {
   "야고보서 1:19": {
@@ -42,4 +43,39 @@ export function originalPassage(reference) {
     items.push({verse:v,text:row.text,sourceUrl:row.sourceUrl});
   }
   return {version:'1910년 한국어 성경',notice:'Public Domain',items,sourceUrl:items[0].sourceUrl};
+}
+
+// Fetch only the referenced official KOROLD chapter(s), never use a different edition.
+const chapterCache=new Map();
+export async function loadOriginalPassage(reference, fetcher=globalThis.fetch) {
+ const fixed=originalPassage(reference); if(fixed)return fixed;
+ const m=String(reference||'').trim().match(/^([가-힣]+)\s*(\d{1,3}):(\d{1,3})(?:\s*[-~–]\s*(?:(\d{1,3}):)?(\d{1,3}))?$/);
+ if(!m||!Object.hasOwn(bookCodes,m[1]))return null;
+ const book=bookCodes[m[1]], start=Number(m[2]), first=Number(m[3]), end=m[4]?Number(m[4]):start,last=m[5]?Number(m[5]):first;
+ if(start<1||first<1||end<start||end-start>10||last<1||(start===end&&last<first))return null;
+ const items=[];
+ for(let ch=start;ch<=end;ch++){
+  const key=book+'/'+ch;
+  if(!chapterKeys.has(key))return null;
+  let data=fetcher===globalThis.fetch?chapterCache.get(key):undefined;
+  if(!data){
+   const response=await fetcher('/scripture/korold/'+key+'.json');
+   if(!response.ok)return null;
+   data=await response.json();
+   if(!data||Array.isArray(data)||typeof data!=='object')return null;
+   const numbers=Object.keys(data).map(Number);
+   if(!numbers.length||numbers.some((n,i)=>n!==i+1||typeof data[n]!=='string'||!data[n].trim()))return null;
+   if(fetcher===globalThis.fetch){chapterCache.set(key,data);if(chapterCache.size>32)chapterCache.delete(chapterCache.keys().next().value);}
+  }
+  const lo=ch===start?first:1,hi=ch===end?last:Object.keys(data).length;
+  // The published KOROLD source has a known incomplete chapter. Never present a partial range as complete.
+  if(book==='1PE'&&ch===4&&ch<end)return null;
+  if(hi<lo||hi>Object.keys(data).length||items.length+hi-lo+1>176)return null;
+  const sourceUrl='https://ebible.org/kor/'+book+String(ch).padStart(2,'0')+'.htm';
+  for(let v=lo;v<=hi;v++){
+   if(!Object.hasOwn(data,v))return null;
+   items.push({chapter:ch,verse:v,text:data[v],sourceUrl});
+  }
+ }
+ return items.length?{version:'1910년 한국어 성경',notice:'Public Domain',items,sourceUrl:items[0].sourceUrl}:null;
 }

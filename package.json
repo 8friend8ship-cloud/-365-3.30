@@ -8,12 +8,13 @@
     "qa:canonical": "node scripts/verify-canonical-runtime.mjs",
     "qa:contract": "node tools/test-bible365-unified-contract.mjs",
     "qa:publication-route": "node tools/test-bible365-v2-publication-route.mjs",
-    "prebuild": "npm run qa:canonical && npm run qa:contract && npm run qa:publication-route",
+    "prebuild": "npm run qa:canonical && npm run qa:contract && npm run qa:publication-route && npm run qa:original-corpus",
     "build": "vite build",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "qa:original-corpus": "node tools/test-bible365-original-passage.mjs && node tools/test-bible365-official-corpus.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
