@@ -27,11 +27,24 @@ async function loadPreview(key: string, track: Track, signal: AbortSignal): Prom
   return { date:snapshot.date, articles:snapshot[track], privatePreview:true };
 }
 
-export async function loadReadings(track: Track, mode: 'today'|'latest', signal: AbortSignal): Promise<ReadingSet> {
+export type HistoryEntry = {dayKey:string;id:string;title:string;reference:string};
+export async function loadProverbsHistory(signal:AbortSignal):Promise<HistoryEntry[]> {
+  const r=await fetch('/api/bible365/engine?type=proverbs_history',{cache:'no-store',signal});
+  const data=await r.json();
+  if(!r.ok||!data.success||!Array.isArray(data.items))throw Error('SOURCE_UNAVAILABLE');
+  return data.items;
+}
+// Public today only: a short-lived tab-local snapshot avoids repeat navigation requests.
+const todayMemory=new Map<Track,{key:string;until:number;data:ReadingSet}>();
+const kstDay=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
+export async function loadReadings(track: Track, mode: 'today'|'latest'|'day', signal: AbortSignal, day?:string): Promise<ReadingSet> {
   const key = sessionStorage.getItem(sessionKey);
   if (key) return loadPreview(key, track, signal);
+  const dateKey=kstDay();
+  const hit=todayMemory.get(track);
+  if(mode==='today'&&hit?.key===dateKey&&hit.until>Date.now()&&!signal.aborted)return hit.data;
   const type = (track === 'A' ? 'daily5_' : 'proverbs_') + mode;
-  const response = await fetch('/api/bible365/engine?type=' + type, {cache:'no-store',signal});
+  const response = await fetch('/api/bible365/engine?' + new URLSearchParams({type,...(mode==='day'&&day?{dayKey:day}:{})}), {cache:'no-store',signal});
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(['ENV_MISSING','PARSE_ERROR','UPSTREAM_401','UPSTREAM_404'].includes(data.error)?data.error:'SOURCE_UNAVAILABLE');
   const articles: Reading[] = track === 'B'
@@ -39,5 +52,7 @@ export async function loadReadings(track: Track, mode: 'today'|'latest', signal:
     : (data.meta?.complete ? data.items.map((item: {id:string;devotion:{title:string;body:string};bible:{ref:string;text:string};audioUrl?:string;audioStatus?:string}) => ({
         id:item.id, title:item.devotion.title, body:item.devotion.body, reference:item.bible.ref, scripture:item.bible.text, audioUrl:item.audioUrl, audioStatus:item.audioStatus
       })) : []);
-  return {date:data.dayKey, articles, privatePreview:false,code:data.code||data.meta?.hold};
+  const result:ReadingSet={date:data.dayKey, articles, privatePreview:false,code:data.code||data.meta?.hold};
+  if(mode==='today'&&articles.length===(track==='A'?5:1)&&data.dayKey===(track==='A'?dateKey:dateKey.slice(5))&&!signal.aborted)todayMemory.set(track,{key:dateKey,until:Date.now()+30000,data:result});
+  return result;
 }

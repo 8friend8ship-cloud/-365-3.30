@@ -1,3 +1,4 @@
+import {createTodayCache} from '../../lib/bible365/todayCache.mjs';
 import {diagnostic} from '../../lib/bible365/source.js';
 import {scriptureRequest} from '../../lib/bible365/scripture.js';
 import {educationRequest} from '../../lib/bible365/education.js';
@@ -142,6 +143,16 @@ function validAnnualDay(day) {
   return typeof day === 'string' && /^\d{2}-\d{2}$/.test(day) && validDay(`2000-${day}`);
 }
 
+function normalizeProverbsHistoryDay(requested, today) {
+  if (validDay(requested) && requested <= today) return requested.slice(5);
+  if (validAnnualDay(requested) && requested <= today.slice(5) && validDay(today.slice(0,4)+'-'+requested)) return requested;
+  return null;
+}
+function buildProverbsHistory(records, today) {
+  const dates=[...new Set(records.map(r=>r.DATE_KEY))].filter(d=>normalizeProverbsHistoryDay(d,today)===d).sort().reverse();
+  const items=dates.map(dayKey=>buildProverbsPayload(records,dayKey,today)).filter(x=>x.ready).map(x=>({dayKey:x.dayKey,id:x.article.id,title:x.article.title,reference:x.article.reference}));
+  return {success:true,ready:items.length>0,items};
+}
 function buildProverbsPayload(records, requested, today) {
   const annual = requested === 'latest' || validAnnualDay(requested);
   const active = records.filter(row => row.ACTIVE === 'Y' && row.SOURCE_TYPE === PROVERBS_APPROVED && (
@@ -172,7 +183,9 @@ function send(res, callback, status, payload) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify(payload));
   }
-}export default async function handler(req, res) {
+}
+const readTodaySnapshot=createTodayCache(60000);
+export default async function handler(req, res) {
   const q = req.query || {};
   const callback = typeof q.callback === 'string' ? q.callback : '';
   try {
@@ -191,9 +204,32 @@ function send(res, callback, status, payload) {
       const payload=await scriptureRequest({...q,type:requestedType});
       return send(res,'',payload.success?200:503,payload);
     }
+    // Only complete public today responses use the temporary snapshot.
+    // A new KST date and any feed configuration change invalidate the key.
+    if (['daily5_today','proverbs_today'].includes(requestedType) && !callback && !q.ping) {
+      const today=seoulDay(),track=requestedType==='daily5_today'?'A':'B';
+      const config=[process.env.BIBLE365_V2_DAILY5_PUBLISHED_CSV_URL||'',process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL||''];
+      const key=JSON.stringify([today,track,...config]);
+      const payload=await readTodaySnapshot(key,async()=>{
+        if(track==='A'){
+          const {records,hold}=await loadRecords();
+          const result=buildPayload(records,today);
+          result.meta.hold=hold||(result.meta.complete?'':records.some(r=>r.DATE===today)?'APPROVAL_HOLD':'EMPTY_ROWS');
+          if(result.items.length)await attachAudio('A',today,result.items);
+          return result;
+        }
+        if(!config[1].trim())return {success:true,ready:false,dayKey:today.slice(5),article:null,code:'ENV_MISSING',reason:'PUBLICATION_FEED_NOT_CONFIGURED'};
+        return buildProverbsPayload(await loadProverbsRecords(),today.slice(5),today);
+      },v=>track==='A'?v.meta?.complete===true&&v.dayKey===today:v.ready===true&&v.dayKey===today.slice(5));
+      return send(res,'',200,payload);
+    }
     if (requestedType.startsWith('proverbs_')) {
       const today = seoulDay();
-      const modes = { proverbs_today: today.slice(5), proverbs_latest: 'latest', proverbs_day: q.dayKey };
+      if (requestedType==='proverbs_history') {
+        if (!process.env.BIBLE365_V2_PROVERBS_PUBLISHED_CSV_URL?.trim()) return send(res,'',200,{success:true,ready:false,items:[],code:'ENV_MISSING'});
+        return send(res,'',200,buildProverbsHistory(await loadProverbsRecords(),today));
+      }
+      const modes = { proverbs_today: today.slice(5), proverbs_latest: 'latest', proverbs_day: normalizeProverbsHistoryDay(q.dayKey,today) };
       const requested = Object.hasOwn(modes, requestedType) ? modes[requestedType] : undefined;
       const valid = requestedType === 'proverbs_latest' || validAnnualDay(requested) || (validDay(requested) && requested <= today);
       if (!valid) return send(res, '', 400, {success:false,ready:false,article:null,error:'INVALID_PROVERBS_REQUEST'});
@@ -230,7 +266,7 @@ function send(res, callback, status, payload) {
   }
 }
 
-export {seoulDay as todayKey, buildPayload, buildProverbsPayload, loadRecords, loadProverbsRecords};
+export {seoulDay as todayKey, buildPayload, buildProverbsPayload, buildProverbsHistory, normalizeProverbsHistoryDay, loadRecords, loadProverbsRecords};
 
 export async function approvedArticle(track,day,id) {
   if (!validDay(day)||day>seoulDay()) return null;
