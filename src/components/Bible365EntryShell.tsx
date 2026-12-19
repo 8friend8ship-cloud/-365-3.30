@@ -29,7 +29,7 @@ export default function Bible365EntryShell(){
 
   const botUrl=useMemo(()=>BOT_BASE?`${BOT_BASE}/?appId=APP_BIBLE365&locale=${encodeURIComponent(locale)}&source=bible365`:'',[locale]);
 
-  return <div className="b365-layout" data-reading-size={readingSize}>
+  return <div className="b365-layout" lang="ko" translate="yes" data-reading-size={readingSize}>
     {page==='b365-home' ? <section id="b365-home" aria-label="성경365 홈" lang="ko" className="scroll-mt-4 bg-[#f5f7ef] px-4 py-5 text-[#293d31]">
       <div className="mx-auto max-w-3xl">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">

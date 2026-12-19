@@ -16,16 +16,17 @@ export default function ScriptureReader(){
  const key=version+'|'+book+'|'+chapter,done=progress.includes(key);
  const toggle=()=>{if(mode!=='read'||!result?.complete)return;try{const next=done?progress.filter(x=>x!==key):[...progress,key];localStorage.setItem(storageKey,JSON.stringify(next));setProgress(next);setSaveError('')}catch{setSaveError('기기 기록을 저장하지 못했습니다.')}};
  const selectClass='w-full rounded-xl border border-[#d8e1d6] bg-white p-3';
- return <section className="reading" aria-label="성경 본문 읽기">
+ return <section className="reading" lang="ko" translate="yes" aria-label="성경 본문 읽기">
  <h1>성경 읽기</h1><p className="reading-meta">성경 본문 · 구절 검색 · 통독 기록</p>
  <p>이 기기에 기록된 읽기 완료 장: {progress.length}개</p>
+ <p className="reading-meta">1910년 공개 성경 자료를 사용합니다. 베드로전서 4장 15절 이후와 5장은 이 판본에 없습니다.</p>
  {loading?<p role="status">성경 자료를 불러오는 중입니다.</p>:status?<><p role="status">{status}</p><button onClick={()=>setRetry(x=>x+1)}>다시 시도</button></>:<>
  <label>번역본<select className={selectClass} value={version} onChange={e=>{setVersion(e.target.value);setBook('');setChapter('');setPage(1)}}>{versions.map(v=><option key={v}>{v}</option>)}</select></label>
  <div className="reading-tools"><button aria-pressed={mode==='read'} onClick={()=>setMode('read')}>장별 읽기</button><button aria-pressed={mode==='search'} onClick={()=>setMode('search')}>본문 검색</button></div>
  {mode==='read'?<div className="grid grid-cols-2 gap-2"><label>성경책<select className={selectClass} value={book} onChange={e=>{setBook(e.target.value);setChapter('')}}>{books.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><label>장<select className={selectClass} value={chapter} onChange={e=>setChapter(e.target.value)}>{chapters.map(x=><option key={x.chapter} value={x.chapter}>{x.chapter}장</option>)}</select></label></div>:<form onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());setPage(1)}}><label>말씀 또는 구절 검색<input className={selectClass} maxLength={100} value={query} onChange={e=>setQuery(e.target.value)} placeholder="검색할 말씀 또는 성경 구절"/></label><button type="submit">검색</button></form>}
  {!result?<p role="status">{mode==='search'&&!submitted?'검색어를 입력하세요.':'본문을 불러오는 중입니다.'}</p>:!result.success?<p role="status">본문을 불러오지 못했습니다. <button onClick={()=>setRetry(x=>x+1)}>다시 시도</button></p>:<>
  {result.code==='PARTIAL_CHAPTER'&&<p role="status">현재 사용권이 확인된 일부 구절만 표시합니다. 장 전체 통독 완료는 기록할 수 없습니다.</p>}
- {!result.items.length&&<p>해당 본문이 없습니다.</p>}{result.items.map(v=><article key={v.id} className="my-4 border-b pb-3"><h2 className="text-base">{v.ref}</h2><p translate="no">{v.text}</p><small>{v.version} · {v.notice}</small><p><a href={v.sourceUrl} target="_blank" rel="noreferrer">출처</a></p></article>)}
+ {!result.items.length&&<p>해당 본문이 없습니다.</p>}{result.items.map(v=><article key={v.id} className="my-4 border-b pb-3"><h2 className="text-base">{v.ref}</h2><p lang="ko" translate="yes">{v.text}</p><small>{v.version} · {v.notice}</small><p><a href={v.sourceUrl} target="_blank" rel="noreferrer">출처</a></p></article>)}
  {mode==='read'&&result.complete&&<button aria-pressed={done} onClick={toggle}>{done?'✓ 이 장 읽음':'이 장 통독 완료'}</button>}
  {mode==='search'&&<div className="reading-tools"><button disabled={page<=1} onClick={()=>setPage(x=>x-1)}>이전</button><span>{page} 페이지 · {result.total||0}건</span><button disabled={page*50>=(result.total||0)} onClick={()=>setPage(x=>x+1)}>다음</button></div>}
  </>}
