@@ -124,3 +124,5 @@ body {
 /* Device reading accessibility; retain approved card layout. */
 .b365-layout[data-reading-size="large"] .reading :is(.reading-body,p,blockquote,textarea) {font-size:1.15rem;line-height:1.8;overflow-wrap:anywhere;}
 .b365-layout[data-reading-size="larger"] .reading :is(.reading-body,p,blockquote,textarea) {font-size:1.3rem;line-height:1.85;overflow-wrap:anywhere;}
+
+.growth-links a { display:inline-flex; align-items:center; min-height:44px; }

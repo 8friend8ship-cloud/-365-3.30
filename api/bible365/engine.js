@@ -1,4 +1,5 @@
 import {createTodayCache} from '../../lib/bible365/todayCache.mjs';
+import {cleanDuplicateText} from '../../src/services/textQuality.mjs';
 import {diagnostic} from '../../lib/bible365/source.js';
 import {scriptureRequest} from '../../lib/bible365/scripture.js';
 import {educationRequest} from '../../lib/bible365/education.js';
@@ -98,14 +99,14 @@ function buildPayload(records, dayKey) {
     slot: Number(r.SLOT || 0),
     id: String(r.PACKAGE_ID || ''),
     situation: `${String(r.PERSONA_NAME || '')} · ${String(r.TITLE || '')}`,
-    dry: { title: String(r.TITLE || ''), body: String(r.BODY || '') },
-    devotion: { title: String(r.TITLE || ''), body: String(r.BODY || '') },
-    merged: String(r.BODY || ''),
+    dry: { title: String(r.TITLE || ''), body: cleanDuplicateText(String(r.BODY || '')) },
+    devotion: { title: String(r.TITLE || ''), body: cleanDuplicateText(String(r.BODY || '')) },
+    merged: cleanDuplicateText(String(r.BODY || '')),
     audio: {},
     tags: String(r.TAGS || '').split(',').map(v => v.trim()).filter(Boolean),
     status: String(r.RUNTIME_STATE || ''),
     bible: { ref: String(r.BIBLE_REF || ''), text: String(r.BIBLE_TEXT || '') },
-    youtube: String(r.YOUTUBE_SCRIPT || ''),
+    youtube: cleanDuplicateText(String(r.YOUTUBE_SCRIPT || '')),
     createdAt: String(r.UPDATED_AT || '')
   }));
   return { success: true, dayKey, items, updatedAt: new Date().toISOString(), meta: { source: 'OWNER_APPROVED_DAILY5_OUTPUT_ONLY', target: 5, produced: items.length, publishMode: 'APPROVED_ONLY', complete: completeDaily5(items), audioGeneration: 'DISABLED', contentDay: dayKey } };
@@ -170,7 +171,7 @@ function buildProverbsPayload(records, requested, today) {
   const r = matched[0];
   const chapter = Number(r.CHAPTER), from = Number(r.VERSE_FROM), to = Number(r.VERSE_TO);
   if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>[33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31][chapter-1] || r.VERSE_REF_KO !== `잠언 ${chapter}:${from}${to===from?'':'-'+to}` || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,code:'INVALID_APPROVED_ARTICLE',reason:'INVALID_APPROVED_ARTICLE'};
-  return {success:true,ready:true,dayKey,code:'READY',article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:r.BODY_KO,question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
+  return {success:true,ready:true,dayKey,code:'READY',article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:cleanDuplicateText(r.BODY_KO),question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
 }
 
 function send(res, callback, status, payload) {

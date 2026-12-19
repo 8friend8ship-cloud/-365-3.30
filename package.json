@@ -8,7 +8,7 @@
     "qa:canonical": "node scripts/verify-canonical-runtime.mjs",
     "qa:contract": "node tools/test-bible365-unified-contract.mjs",
     "qa:publication-route": "node tools/test-bible365-v2-publication-route.mjs",
-    "prebuild": "npm run qa:canonical && npm run qa:contract && npm run qa:publication-route && npm run qa:original-corpus",
+    "prebuild": "npm run qa:canonical && npm run qa:contract && npm run qa:publication-route && npm run qa:original-corpus && node tools/test-bible365-duplicate-text.mjs",
     "build": "vite build",
     "start": "node server.ts",
     "preview": "vite preview",

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {cleanDuplicateText as clean} from '../src/services/textQuality.mjs';
+const a='지혜는 아는 것을 삶의 선택에 연결할 때 자랍니다. 확신이 생겼을 때도 내가 놓친 조건이 있는지 묻는 태도가 필요합니다.';
+assert.equal(clean(a+'\n\n'+a),a);
+assert.equal(clean(a+' '+a),a);
+assert.equal(clean(clean(a+'\n\n'+a)),a);
+assert.equal(clean('근거 · https://example.org/x\n\n근거 · https://example.org/x'),'근거 · https://example.org/x\n\n근거 · https://example.org/x');
+const p=JSON.parse(fs.readFileSync(new URL('../public/scripture/korold/PRO/1.json',import.meta.url)));
+assert.equal(Object.keys(p).length,33);assert(p[11].startsWith('그들이 네게 말하기를'));assert(p[33].startsWith('오직 나를 듣는 자'));assert.notEqual(p[10],p[11]);
+console.log('DUPLICATE_TEXT_AND_PRO1 PASS');

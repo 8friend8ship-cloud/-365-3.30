@@ -1,3 +1,4 @@
+import {cleanDuplicateText} from '../services/textQuality.mjs';
 import ScripturePassage from './ScripturePassage';
 import { useEffect, useState } from 'react';
 import { isOwnerPreview, loadReadings, loadProverbsHistory, type HistoryEntry, type ReadingSet, type Track } from '../services/reading';
@@ -119,7 +120,7 @@ export default function ReadingScreen({ track, search = false, initialMode = 'to
         <ScripturePassage reference={article.reference} summary={article.scripture}/>
         {article.audioUrl ? <audio controls preload="none" aria-label="원고 듣기" src={article.audioUrl} /> :
           <p className="reading-meta">{data.privatePreview || article.audioStatus==='ASSET_MISSING'?'이 원고의 음원은 준비 중입니다.':'음원 연결을 확인할 수 없습니다.'}</p>}
-        <div className="reading-body">{article.body}</div>
+        <div className="reading-body">{cleanDuplicateText(article.body)}</div>
         {article.question && <><h2>묵상 질문</h2><p>{article.question}</p></>}
         {article.action && <><h2>오늘의 실천</h2><p>{article.action}</p></>}
       </article>
