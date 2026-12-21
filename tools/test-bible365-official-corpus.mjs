@@ -31,3 +31,10 @@ assert.equal(await loadOriginalPassage('없는책 1:1',fetcher),null);
 assert.equal(await loadOriginalPassage('창세기 1:1',async()=>({ok:true,json:async()=>({2:'bad'})})),null);
 const before=calls;assert.equal((await loadOriginalPassage('잠언 29:5',fetcher)).items.length,1);assert.equal(calls,before);
 console.log('OFFICIAL_CORPUS 1188 chapter hashes / 30991 verses / 12 lookup checks PASS');
+
+for(const [ref,start] of [['잠언 10:11','의인의 입은'],['잠언 10:15','부자의 재물'],['잠언 11:9','사특한 자는'],['잠언 13:11','망령되이'],['잠언 13:25','의인은 포식']]){
+ const p=await loadOriginalPassage(ref,fetcher);
+ assert(p.items[0].text.startsWith(start),ref);
+}
+for(const ref of ['잠언 10:10','잠언 10:13','잠언 11:6','에스더 4:16','잠언 10:9-11'])assert.equal(await loadOriginalPassage(ref,fetcher),null);
+console.log('Proverbs alignment and missing verse checks passed');

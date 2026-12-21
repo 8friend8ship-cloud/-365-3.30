@@ -1,3 +1,4 @@
+import {alignReading,readingMax} from './alignReading.mjs';
 import {bookCodes,chapterKeys} from './koroldIndex.mjs';
 // KOROLD 1910 Public Domain; exact seven verses verified against official HTML.
 const verses = {
@@ -67,10 +68,12 @@ export async function loadOriginalPassage(reference, fetcher=globalThis.fetch) {
    if(!numbers.length||numbers.some((n,i)=>n!==i+1||typeof data[n]!=='string'||!data[n].trim()))return null;
    if(fetcher===globalThis.fetch){chapterCache.set(key,data);if(chapterCache.size>32)chapterCache.delete(chapterCache.keys().next().value);}
   }
-  const lo=ch===start?first:1,hi=ch===end?last:Object.keys(data).length;
+  const max=readingMax(book,ch,Object.keys(data).length);
+  data=alignReading(book,ch,data);
+  const lo=ch===start?first:1,hi=ch===end?last:max;
   // The published KOROLD source has a known incomplete chapter. Never present a partial range as complete.
   if(book==='1PE'&&ch===4&&ch<end)return null;
-  if(hi<lo||hi>Object.keys(data).length||items.length+hi-lo+1>176)return null;
+  if(hi<lo||hi>max||items.length+hi-lo+1>176)return null;
   const sourceUrl='https://ebible.org/kor/'+book+String(ch).padStart(2,'0')+'.htm';
   for(let v=lo;v<=hi;v++){
    if(!Object.hasOwn(data,v))return null;
