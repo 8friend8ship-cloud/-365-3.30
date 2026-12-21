@@ -1,3 +1,5 @@
+import {cleanReadingText,readingTrackOK} from '../../src/services/readingCopy.mjs';
+const copy = (text,track='A')=>cleanDuplicateText(cleanReadingText(text,track));
 import {createTodayCache} from '../../lib/bible365/todayCache.mjs';
 import {cleanDuplicateText} from '../../src/services/textQuality.mjs';
 import {diagnostic} from '../../lib/bible365/source.js';
@@ -68,13 +70,13 @@ async function loadRecords() {
   }
   if (!response.ok) throw new Error('DAILY5_FEED_UNAVAILABLE');
   const text=await response.text();
-  if (text.length>4000000) throw new Error('DAILY5_FEED_TOO_LARGE');
+  if (text.length>9500000) throw new Error('DAILY5_FEED_TOO_LARGE');
   const rows=parseCsv(text), headers=(rows.shift()||[]).map(v=>v.trim().replace(/^\uFEFF/,''));
   if (!DAILY5_HEADERS.every(h=>headers.filter(x=>x===h).length===1) || headers.length!==DAILY5_HEADERS.length || rows.some(r=>r.length!==headers.length)) throw new Error('DAILY5_FEED_SCHEMA_MISMATCH');
   return {records:rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,values[i]||'']))),hold:''};
 }
 function approvedDaily5Row(r) {
-  return r.TRACK==='TRACK_A' && r.READY_YN==='Y' && r.RUNTIME_STATE==='LIVE_READY' &&
+  return r.TRACK==='TRACK_A' && readingTrackOK(r.BIBLE_REF,'A') && r.READY_YN==='Y' && r.RUNTIME_STATE==='LIVE_READY' &&
     r.R1_STATUS==='PASS' && r.R2_STATUS==='PASS' && r.R3_STATUS==='PASS' && r.OWNER_APPROVED_YN==='Y' &&
     ['PACKAGE_ID','T2_ID','SOURCE_ID','APPROVAL_ID','BIBLE_REF','BIBLE_TEXT','TITLE','BODY','PERSONA_ID'].every(k=>typeof r[k]==='string'&&r[k].trim()) &&
     /^말씀 요지\s*(?:\([^)]*\))?\s*:/.test(r.BIBLE_TEXT) && validDay(r.DATE) && /^[1-5]$/.test(r.SLOT) && /^[a-f0-9]{64}$/.test(r.CONTENT_SHA256) && daily5Digest(r)===r.CONTENT_SHA256;
@@ -98,17 +100,18 @@ function buildPayload(records, dayKey) {
   const items = (completeRows ? rows : []).map(r => ({
     slot: Number(r.SLOT || 0),
     id: String(r.PACKAGE_ID || ''),
-    situation: `${String(r.PERSONA_NAME || '')} · ${String(r.TITLE || '')}`,
-    dry: { title: String(r.TITLE || ''), body: cleanDuplicateText(String(r.BODY || '')) },
-    devotion: { title: String(r.TITLE || ''), body: cleanDuplicateText(String(r.BODY || '')) },
-    merged: cleanDuplicateText(String(r.BODY || '')),
+    situation: `${String(r.PERSONA_NAME || '')} · ${copy(r.TITLE)}`,
+    dry: { title: copy(r.TITLE), body: copy(r.BODY) },
+    devotion: { title: copy(r.TITLE), body: copy(r.BODY) },
+    merged: copy(r.BODY),
     audio: {},
     tags: String(r.TAGS || '').split(',').map(v => v.trim()).filter(Boolean),
     status: String(r.RUNTIME_STATE || ''),
-    bible: { ref: String(r.BIBLE_REF || ''), text: String(r.BIBLE_TEXT || '') },
-    youtube: cleanDuplicateText(String(r.YOUTUBE_SCRIPT || '')),
+    bible: { ref: String(r.BIBLE_REF || ''), text: copy(r.BIBLE_TEXT) },
+    youtube: copy(r.YOUTUBE_SCRIPT),
     createdAt: String(r.UPDATED_AT || '')
   }));
+  if (!completeDaily5(items)) items.length=0;
   return { success: true, dayKey, items, updatedAt: new Date().toISOString(), meta: { source: 'OWNER_APPROVED_DAILY5_OUTPUT_ONLY', target: 5, produced: items.length, publishMode: 'APPROVED_ONLY', complete: completeDaily5(items), audioGeneration: 'DISABLED', contentDay: dayKey } };
 }
 
@@ -171,7 +174,9 @@ function buildProverbsPayload(records, requested, today) {
   const r = matched[0];
   const chapter = Number(r.CHAPTER), from = Number(r.VERSE_FROM), to = Number(r.VERSE_TO);
   if (!r.SERIES_ID?.trim() || active.filter(x => x.SERIES_ID === r.SERIES_ID).length !== 1 || r.BOOK_CODE !== 'PRO' || !Number.isInteger(chapter) || chapter<1 || chapter>31 || !Number.isInteger(from) || !Number.isInteger(to) || from<1 || to<from || to>[33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31][chapter-1] || r.VERSE_REF_KO !== `잠언 ${chapter}:${from}${to===from?'':'-'+to}` || ![r.TITLE_KO,r.VERSE_REF_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].every(v=>typeof v==='string'&&v.trim()) || !r.VERSE_TEXT_KO.startsWith('말씀 요지(직접 인용 아님):')) return {success:true,ready:false,dayKey,article:null,code:'INVALID_APPROVED_ARTICLE',reason:'INVALID_APPROVED_ARTICLE'};
-  return {success:true,ready:true,dayKey,code:'READY',article:{id:r.SERIES_ID,title:r.TITLE_KO,reference:r.VERSE_REF_KO,scripture:r.VERSE_TEXT_KO,body:cleanDuplicateText(r.BODY_KO),question:r.QUESTION_KO,action:r.ACTION_KO},audioGeneration:'DISABLED'};
+  const [title,scripture,body,question,action]=[r.TITLE_KO,r.VERSE_TEXT_KO,r.BODY_KO,r.QUESTION_KO,r.ACTION_KO].map(v=>copy(v,'B'));
+  if (!title || !body || !question || !action) return {success:true,ready:false,dayKey,article:null,code:'INVALID_APPROVED_ARTICLE'};
+  return {success:true,ready:true,dayKey,code:'READY',article:{id:r.SERIES_ID,title,reference:r.VERSE_REF_KO,scripture,body,question,action},audioGeneration:'DISABLED'};
 }
 
 function send(res, callback, status, payload) {

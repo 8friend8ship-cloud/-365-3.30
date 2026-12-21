@@ -118,8 +118,7 @@ export default function ReadingScreen({ track, search = false, initialMode = 'to
         <h1>{article.title}</h1>
         <p className="reference">{article.reference}</p>
         <ScripturePassage reference={article.reference} summary={article.scripture}/>
-        {article.audioUrl ? <audio controls preload="none" aria-label="원고 듣기" src={article.audioUrl} /> :
-          <p className="reading-meta">{data.privatePreview || article.audioStatus==='ASSET_MISSING'?'이 원고의 음원은 준비 중입니다.':'음원 연결을 확인할 수 없습니다.'}</p>}
+        {article.audioUrl && <audio key={article.audioUrl} controls preload="metadata" aria-label="원고 듣기" src={article.audioUrl} onError={e=>{e.currentTarget.hidden=true}} />}
         <div className="reading-body">{cleanDuplicateText(article.body)}</div>
         {article.question && <><h2>묵상 질문</h2><p>{article.question}</p></>}
         {article.action && <><h2>오늘의 실천</h2><p>{article.action}</p></>}

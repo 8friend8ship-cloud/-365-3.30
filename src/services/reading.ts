@@ -1,3 +1,8 @@
+import {cleanReadingText,readingTrackOK} from './readingCopy.mjs';
+function prepareReading(a: Reading, track: Track): Reading {
+  return {...a,body:cleanReadingText(a.body,track),title:cleanReadingText(a.title,track),
+    scripture:cleanReadingText(a.scripture,track),question:cleanReadingText(a.question,track),action:cleanReadingText(a.action,track)};
+}
 export type Track = 'A' | 'B';
 export type Reading = { id: string; title: string; reference: string; body: string; scripture?: string; question?: string; action?: string; audioUrl?: string; audioStatus?: string };
 export type ReadingSet = { date: string; articles: Reading[]; privatePreview: boolean; code?: string };
@@ -24,7 +29,7 @@ async function loadPreview(key: string, track: Track, signal: AbortSignal): Prom
   const aes = await crypto.subtle.importKey('raw', decodeBase64(key), 'AES-GCM', false, ['decrypt']);
   const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(0,12)}, aes, bytes.slice(12));
   const snapshot = JSON.parse(new TextDecoder().decode(plain));
-  return { date:snapshot.date, articles:snapshot[track], privatePreview:true };
+  return { date:snapshot.date, articles:snapshot[track].filter((a: Reading)=>readingTrackOK(a.reference,track)).map((a:Reading)=>prepareReading(a,track)), privatePreview:true };
 }
 
 export type HistoryEntry = {dayKey:string;id:string;title:string;reference:string};
@@ -52,7 +57,7 @@ export async function loadReadings(track: Track, mode: 'today'|'latest'|'day', s
     : (data.meta?.complete ? data.items.map((item: {id:string;devotion:{title:string;body:string};bible:{ref:string;text:string};audioUrl?:string;audioStatus?:string}) => ({
         id:item.id, title:item.devotion.title, body:item.devotion.body, reference:item.bible.ref, scripture:item.bible.text, audioUrl:item.audioUrl, audioStatus:item.audioStatus
       })) : []);
-  const result:ReadingSet={date:data.dayKey, articles, privatePreview:false,code:data.code||data.meta?.hold};
+  const result:ReadingSet={date:data.dayKey, articles: articles.filter(a=>readingTrackOK(a.reference,track)).map(a=>prepareReading(a,track)), privatePreview:false,code:data.code||data.meta?.hold};
   if(mode==='today'&&articles.length===(track==='A'?5:1)&&data.dayKey===(track==='A'?dateKey:dateKey.slice(5))&&!signal.aborted)todayMemory.set(track,{key:dateKey,until:Date.now()+30000,data:result});
   return result;
 }

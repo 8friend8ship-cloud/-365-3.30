@@ -32,10 +32,16 @@ const ah='DATE,SLOT,PACKAGE_ID,T2_ID,BIBLE_REF,BIBLE_TEXT,TITLE,BODY,PERSONA_ID,
 const bh='SERIES_ID,DATE_KEY,TITLE_KO,BOOK_CODE,CHAPTER,VERSE_FROM,VERSE_TO,VERSE_REF_KO,VERSE_TEXT_KO,BODY_KO,QUESTION_KO,ACTION_KO,SOURCE_TYPE,ACTIVE';
 const qa=(v)=>'"'+String(v).replaceAll('"','""')+'"';
 const row=(v)=>v.map(qa).join(',');
-const av=Array.from({length:5},(_,i)=>{let v=['2026-12-07',String(i+1),'p'+i,'t'+i,'잠언 1:1','말씀 요지: 테스트','제목','본문','persona','person','yt','social','audio','tags','Y','LIVE_READY','2026-12-07','TRACK_A','src'+i,'PASS','PASS','PASS','Y','approval'+i];return [...v,createHash('sha256').update(JSON.stringify(v),'utf8').digest('hex')]});
+const av=Array.from({length:5},(_,i)=>{let v=['2026-12-07',String(i+1),'p'+i,'t'+i,'요한복음 1:1','말씀 요지: 테스트','제목','본문','persona','person','yt','social','audio','tags','Y','LIVE_READY','2026-12-07','TRACK_A','src'+i,'PASS','PASS','PASS','Y','approval'+i];return [...v,createHash('sha256').update(JSON.stringify(v),'utf8').digest('hex')]});
 const bv=['b1','12-07','제목','PRO','1','1','1','잠언 1:1','말씀 요지(직접 인용 아님): 테스트','본문','질문','실천','B365_CUSTOM_ORIGINAL_APPROVED_V1','Y'];
 globalThis.fetch=async(u)=>new Response(new URL(u).searchParams.get('gid')==='0'?ah+'\n'+av.map(row).join('\n'):bh+'\n'+row(bv));
 await check('new A correct five only',async()=>{const {records}=await loadRecords();assert.equal(buildPayload(records,'2026-12-07').items.length,5);assert.equal(buildPayload(records,'2026-01-01').items.length,0)});
+await check('even a signed Proverbs row cannot enter A',async()=>{
+ const {records}=await loadRecords();
+ records[1].BIBLE_REF='잠언 30:15-16';
+ records[1].CONTENT_SHA256=createHash('sha256').update(JSON.stringify(ah.split(',').slice(0,-1).map(k=>records[1][k]))).digest('hex');
+ assert.equal(buildPayload(records,'2026-12-07').items.length,0);
+});
 await check('new B exact annual date only',async()=>{const records=await loadProverbsRecords();assert.equal(buildProverbsPayload(records,'12-07','2026-12-07').ready,true);assert.equal(buildProverbsPayload(records,'01-01','2026-12-07').ready,false)});
 globalThis.fetch=async()=>new Response(bh+',PRIVATE_DRAFT\n'+row([...bv,'private']));
 await check('B extra working-sheet column rejected',async()=>assert.rejects(loadProverbsRecords(),/SCHEMA_MISMATCH/));
